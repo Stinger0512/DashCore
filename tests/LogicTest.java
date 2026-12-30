@@ -42,6 +42,29 @@ public final class LogicTest {
         check(DashboardLogic.restoredVolume(0,15)==1,"nonzero volume restore");
         Date next=new Date(day.getTime()+86400000L);
         check(!DashboardLogic.night("auto",next,rise,set),"ignore yesterday's solar times");
+        check(DashboardLogic.saverBrightness(false,45,12)==45,"day saver brightness");
+        check(DashboardLogic.saverBrightness(true,45,12)==12,"night saver brightness");
+        check(DashboardLogic.saverBrightness(false,500,12)==100,"brightness upper clamp");
+        check(DashboardLogic.saverBrightness(true,45,0)==2,"brightness lower clamp");
+        check(UpdatePolicy.newer("v0.2","0.1"),"newer minor");
+        check(UpdatePolicy.newer("v0.10","0.9"),"numeric version comparison");
+        check(UpdatePolicy.newer("v1.0","0.99"),"newer major");
+        check(UpdatePolicy.newer("v0.2.1","0.2"),"newer patch");
+        check(!UpdatePolicy.newer("v0.2","0.2.0"),"same version");
+        check(!UpdatePolicy.newer("v0.1","0.2"),"older version");
+        check(!UpdatePolicy.newer("nightly","0.2"),"unknown release tag");
+        check(!UpdatePolicy.validTag("v0.2-evil"),"reject noncanonical tag");
+        String tag="v0.2",asset="DriveLite-v0.2-test.apk",url=UpdatePolicy.REPO+"/releases/download/"+tag+"/"+asset;
+        String hex="8bc60b66cd30de22745f9bb99d62e7b8d7349cb6129fd995def80dee6996a479",digest="sha256:"+hex;
+        check(UpdatePolicy.trustedAsset(tag,asset,url,98805,digest),"trusted exact asset");
+        check(!UpdatePolicy.trustedAsset(tag,asset,url,98805,""),"reject missing checksum");
+        check(!UpdatePolicy.trustedAsset(tag,asset,url.replace("github.com","evil.example"),98805,digest),"reject foreign host");
+        check(!UpdatePolicy.trustedAsset(tag,asset,url+"?other=1",98805,digest),"reject modified URL");
+        check(!UpdatePolicy.trustedAsset(tag,"other.apk",url,98805,digest),"reject wrong asset");
+        check(!UpdatePolicy.trustedAsset(tag,asset,url,UpdatePolicy.MAX_APK+1,digest),"reject oversized asset");
+        check(!UpdatePolicy.trustedAsset(tag,asset,url,0,digest),"reject empty APK");
+        check(UpdatePolicy.digestMatches(digest,hex),"matching checksum");
+        check(!UpdatePolicy.digestMatches(digest,hex.replace('8','9')),"wrong checksum");
         System.out.println("PASS: "+n+" dashboard logic assertions");
     }
 }

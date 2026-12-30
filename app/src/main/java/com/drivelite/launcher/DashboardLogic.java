@@ -54,5 +54,6 @@ final class DashboardLogic {
     static boolean stale(long now, long updated) {
         return updated <= 0 || updated > now || now - updated > STALE_AFTER;
     }
+    static int saverBrightness(boolean night,int day,int dark) {return Math.max(2,Math.min(100,night?dark:day));}
     static int restoredVolume(int stored, int max) { return Math.min(Math.max(1, stored), Math.max(1, max)); }
 }

@@ -11,6 +11,7 @@ final class Glyph extends View {
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); String kind; int color;
     Glyph(Context c, String kind, int color) { super(c); this.kind=kind; this.color=color; setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
     void kind(String k) { if (!kind.equals(k)) {kind=k;invalidate();} }
+    void color(int value) { if(color!=value){color=value;invalidate();} }
     private void line(Canvas c,float a,float b,float d,float e){c.drawLine(a,b,d,e,p);}
     private void path(Canvas c,float... pts){Path q=new Path();q.moveTo(pts[0],pts[1]);for(int i=2;i<pts.length;i+=2)q.lineTo(pts[i],pts[i+1]);c.drawPath(q,p);}
     private void polygon(Canvas c,float... pts){Path q=new Path();q.moveTo(pts[0],pts[1]);for(int i=2;i<pts.length;i+=2)q.lineTo(pts[i],pts[i+1]);q.close();p.setStyle(Paint.Style.FILL);c.drawPath(q,p);p.setStyle(Paint.Style.STROKE);}
@@ -23,6 +24,10 @@ final class Glyph extends View {
         case "more":p.setStyle(Paint.Style.FILL);for(int x=6;x<=26;x+=10)c.drawCircle(x,16,2.2f,p);break;
         case "wifi":c.drawArc(new RectF(0,3,32,35),225,90,false,p);c.drawArc(new RectF(7,10,25,28),225,90,false,p);c.drawArc(new RectF(12,15,20,23),225,90,false,p);p.setStyle(Paint.Style.FILL);c.drawCircle(16,24,2,p);break;
         case "bluetooth":path(c,11,7,23,22,16,28,16,4,23,10,11,25);break;
+        case "location": {
+          Path pin=new Path();pin.moveTo(16,29);pin.cubicTo(12,23,5,18,5,13);pin.cubicTo(5,0,27,0,27,13);pin.cubicTo(27,18,20,23,16,29);pin.close();c.drawPath(pin,p);c.drawCircle(16,13,4,p);break;
+        }
+        case "download":path(c,16,4,16,22,9,15);line(c,16,22,23,15);path(c,4,21,4,28,28,28,28,21);break;
         case "bell":path(c,6,23,10,18,10,12,13,7,19,7,22,12,22,18,26,23,6,23);c.drawArc(new RectF(12,22,20,30),0,180,false,p);break;
         case "mute": case "volume":path(c,4,12,10,12,17,6,17,26,10,20,4,20,4,12);if(kind.equals("mute")){line(c,21,12,29,20);line(c,29,12,21,20);}else{c.drawArc(new RectF(8,8,26,24),-55,110,false,p);c.drawArc(new RectF(5,3,32,29),-55,110,false,p);}break;
         case "usb":path(c,16,28,16,4,12,8);line(c,16,4,20,8);path(c,16,22,8,16,8,11);c.drawCircle(8,9,2,p);path(c,16,18,24,13,24,8);c.drawRect(22,4,26,8,p);c.drawCircle(16,28,2,p);break;

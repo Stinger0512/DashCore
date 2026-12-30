@@ -45,7 +45,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  publish-verified-v01:
+  publish-verified-release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -56,18 +56,32 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Verify checksum and publish the original signed test APK
+      - name: Verify checksum and publish matching signed test APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum -c downloads/SHA256SUMS
-          if gh release view v0.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "The original test release already exists."
+          version=$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*$/\1/p" app/build.gradle)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "Invalid versionName"; exit 1
+          fi
+          tag="v$version"
+          apk="downloads/DriveLite-$tag-test.apk"
+          if [ ! -f "$apk" ]; then
+            echo "No same-key signed APK committed for $tag; CI artifact only."
+            exit 0
+          fi
+          expected=$(awk -v p="$apk" '$2==p {print $1}' downloads/SHA256SUMS)
+          if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Missing checksum for signed APK"; exit 1
+          fi
+          printf '%s  %s\n' "$expected" "$apk" | sha256sum -c -
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "The test release already exists."
           else
-            gh release create v0.1 downloads/DriveLite-v0.1-test.apk \
+            gh release create "$tag" "$apk" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "DriveLite v0.1 - Test Build" \
+              --title "DriveLite $tag - Test Build" \
               --prerelease \
-              --notes "Original signed 97 KiB test APK. Android minimum API 21. Compilation, signing and package integrity verified; physical stereo testing pending. Install as a normal app before selecting it as your default launcher. CI artifacts use an independent debug signing key."
+              --notes "Same-key signed DriveLite test APK, minimum API 21. Install over the prior signed release. v0.2 adds native-shade access, Wi-Fi/Bluetooth/location controls, separate daytime/nighttime screensaver brightness, and manual GitHub software updates. APK compilation, signing and integrity verified; physical testing pending. CI artifacts use independent debug keys."
           fi

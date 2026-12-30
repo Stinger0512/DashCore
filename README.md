@@ -1,13 +1,13 @@
-# DriveLite v0.1 — Android car launcher
+# DriveLite v0.2 — Android car launcher
 
 An original, lightweight landscape launcher for the AC8227L / 8227L_demo family.
-This repository contains the Android Studio project and the compiled, signed v0.1 test APK. Actual runtime compatibility with the AC8227L has not yet been confirmed.
+This repository contains the Android Studio project and the compiled, signed v0.2 test APK. Actual runtime compatibility with the AC8227L has not yet been confirmed.
 
 ## Download the test APK
 
-**[Download DriveLite v0.1 APK](https://github.com/Stinger0512/DriveLite/raw/main/downloads/DriveLite-v0.1-test.apk)**
+**[Download DriveLite v0.2 APK](https://github.com/Stinger0512/DriveLite/releases/download/v0.2/DriveLite-v0.2-test.apk)**
 
-Size: approximately 97 KiB. Minimum Android API 21; no architecture-specific native libraries. This is a debug-signed test build, not a stable release. Install while parked and open as a normal app before choosing it as your default Home launcher.
+Size: approximately 113 KiB. Minimum Android API 21; no architecture-specific native libraries. This is a debug-signed test build, not a stable release. Install while parked and open as a normal app before choosing it as your default Home launcher.
 
 [SHA-256 checksum](downloads/SHA256SUMS) · [Test report](docs/TEST-REPORT.md)
 
@@ -18,7 +18,7 @@ Size: approximately 97 KiB. Minimum Android API 21; no architecture-specific nat
 - Minimum SDK 21 (Android 5.0), compile SDK 35, target SDK 34. Android 8.1 / API 27 is the intended first hardware test. Compatibility with older vendor Android versions is a design goal, not a measured result.
 - AGP 8.7.3, Gradle 8.9, JDK 17 recommended.
 - Android package: `com.drivelite.launcher`.
-- Version: 0.1, version code 1. Debug builds are for testing.
+- Version: 0.2, version code 2. Debug builds are for testing.
 
 ## Build APK (Windows / Android Studio)
 
@@ -66,7 +66,11 @@ The dashboard follows the approved layout: large left-side clock; date, city, we
 
 **Mapping follows the user's requested arrangement**; Metrolist is a YouTube Music client, not a general video player. Long-press the Music or Videos tile if the intended mapping is reversed. The launcher does not include, download, stream or install these external apps. They must already be installed, and their functionality/version support depends on each vendor. If an app is not installed, choose another installed application. Headunit Revived's own connection/setup remains separate from this launcher.
 
-The notification panel opens from the bell or a swipe down on the home header. Wi-Fi and Bluetooth open the actual Android settings screens, not pretend toggles. The brightness slider applies to the DriveLite window only; volume/mute affect Android's media stream, not necessarily the separate hardware radio/amplifier/MCU audio. The launcher never modifies vendor vehicle control software.
+The custom notification panel was removed in v0.2. Android's own status and navigation bars remain visible on the normal launcher; swipe down from the system status bar for the native notification shade. OEM firmware may affect gestures. Top-right Wi-Fi/Bluetooth/location icons show real status (gold on, grey off, neutral while switching/unknown). Wi-Fi and Bluetooth toggle directly on supported older Android versions; restricted or unsupported firmware falls back to native settings. Long-press Wi-Fi or Bluetooth to open its settings. Location opens the native location settings because ordinary apps cannot directly change the global location switch. Media mute still affects the Android media stream, not necessarily OEM amplifier/radio audio.
+
+## Software updates
+
+Install this v0.2 APK over v0.1 (same package and signing key; version code increased). In Settings → Software update, check GitHub Releases on demand. The updater accepts a newer matching DriveLite test release asset only, verifies HTTPS URL, asset SHA-256 and size, Android package name, version code and the installed app's signing certificate before passing the APK to Android's installer. Android may require allowing installation from DriveLite; user approval remains necessary. No periodic update service or automatic silent installs. Android 5–7 may use the global unknown-sources setting. Use the release page if the OEM installer does not accept the content URI. The same signing key is required for future releases; GitHub CI artifacts have independent debug keys.
 
 ## Weather and clock
 
@@ -76,7 +80,7 @@ The notification panel opens from the bell or a swipe down on the home header. W
 - Weather and city lookup use Open-Meteo's HTTPS Forecast and Geocoding APIs. One approximate coordinate (rounded to 0.01 degrees) is sent to the forecast service. Reverse geocoding may also use the OS geocoder service. Weather requests need internet; no API key is required for ordinary personal non-commercial use (see service terms).
 - Cached weather refresh is attempted at most every 30 minutes while DriveLite is active, except explicit manual Refresh. Failed requests keep the old weather if available; older-than-90-minute data is marked Cached / *.
 - Auto theme uses the day's sunrise/sunset from the last valid weather response; when unavailable, uses local time 06:00–18:00 for Day mode. User can force day or night in Settings.
-- Optional saver starts after 120 seconds of no interaction on the home page, with an adjustable delay and brightness. Black screen, dim warm-grey clock, date, temperature. Tap or Back to leave. It is a launcher-only screen, not a system-wide overlay. It never appears on top of Maps or another app.
+- Optional saver starts after 120 seconds of no interaction on the home page, with an adjustable delay and brightness. Black screen, brighter warm clock by day (45% default), dim clock by night (12% default; existing night setting retained), date and temperature. Separate day/night brightness settings, automatically based on solar times or system clock. Tap or Back to leave. It is a launcher-only screen, not a system-wide overlay. It never appears on top of Maps or another app.
 
 ## More / bloatware / USB
 
@@ -86,8 +90,7 @@ File Manager opens a recognized installed file manager or the Android file picke
 
 ## Optional access and privacy
 
-- Notification access is optional. Once granted, the launcher can query active media sessions for track/artist/transport controls and show current notification app/title summaries. It does not store notification history or message bodies, request contacts, or send notification data anywhere.
-- "Clear all" dismisses currently clearable system notifications, only when tapped.
+- Notification access is optional. Once granted, the launcher can query active media sessions for track/artist/transport controls. No notification content is displayed, read by the app, or stored; the Android notification shade remains the system's responsibility.
 - Approximate location is optional; use manual city if desired. No background location permission.
 - No ads, telemetry, cloud account or embedded web browser. No music/video content is bundled.
 - Android may keep the optional notification listener bound in the background. Foreground UI and weather timers stop when the activity pauses; an in-flight weather call can finish and cache its result. No custom continuous service, alarm or wakelock.
@@ -95,14 +98,14 @@ File Manager opens a recognized installed file manager or the Android file picke
 
 ## Testing status
 
-See `docs/TEST-REPORT.md` for checks already run. Run `bash tests/run-checks.sh` (JDK with compiler module and Python 3) to reproduce Java parsing, 32 logic assertions and resource/manifest tests.
+See `docs/TEST-REPORT.md` for checks already run. Run `bash tests/run-checks.sh` (JDK with compiler module and Python 3) to reproduce Java parsing, 53 logic assertions and resource/manifest tests.
 
 Android SDK compilation, resource linking, DEX conversion, APK signing, alignment and package verification passed. Android Lint, emulator/device installation, layout rendering, audio hardware behavior, USB and real RAM/CPU usage remain pending.
 
 ## First hardware test checklist
 
 - Open normally, verify clock/date, screenshot Home and Device information.
-- Verify no clipping on the actual landscape screen; check day and night theme.
+- Verify no clipping on the actual landscape screen; check day and night theme. Swipe down from the system status bar; test the three quick controls.
 - Set city, verify weather online, disconnect internet and check cached display.
 - Launch each external shortcut; confirm correct package; remap if necessary.
 - Enable or deny notification access; test media controls with both players, media mute/unmute and panel volume; check if OEM radio volume differs.
@@ -110,4 +113,4 @@ Android SDK compilation, resource linking, DEX conversion, APK signing, alignmen
 - Open Settings, test default Home selection and factory launcher restore.
 - Wait 2 min on Home; verify saver, dim brightness, touch to wake; verify saver doesn't appear in navigation app.
 - Check memory and responsiveness. In ADB (if available): `adb shell dumpsys meminfo com.drivelite.launcher` and `adb shell dumpsys cpuinfo` with home idle, then active playback. Do not set a RAM usage claim before measurement.
-- Verify reboot and return to launcher, optional access revocation, and no disruption to OEM functions.
+- Verify reboot and return to launcher, optional access revocation, and no disruption to OEM functions. Test Settings → Software update (up to date at v0.2; actual in-app installation can be tested once v0.3 is published).

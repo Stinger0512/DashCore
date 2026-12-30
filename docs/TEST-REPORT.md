@@ -1,30 +1,18 @@
-# DriveLite v0.1 — local test report
+# DriveLite v0.2 — test report
 
-## Passed in the authoring environment
+## Verified
 
-- JDK compiler parser: 5 Android Java source files parsed using Java 8 source syntax.
-- 32 executed assertions covering the date and time display, 12/24-hour formatting, sunrise/sunset and fallback auto theme, day/night manual overrides, weather condition/icon selection, absent/stale/future cache behavior, and restored media volume bounds.
-- 3 XML documents parsed (manifest, drawable, styles).
-- Static manifest tests: HOME and LAUNCHER filters, minSdk 21, version 0.1, internet permission and absence of background location, fine location, broad package visibility, overlay, write settings or installer permissions.
+- JDK Java 8 syntax parse: 8 source files.
+- 53 JVM assertions: date, time, theme, weather, media volume, separate daytime/nighttime screensaver brightness, numerical release versions, strict asset naming, URL, size and SHA-256 rules.
+- XML, permission, private installer-provider and no custom notification panel checks.
+- Official Android SDK 35 AAPT2 resource linking, Java compilation, D8 (min API 21), APK alignment and signature verification passed.
+- The v0.1 and v0.2 signing certificate SHA-256 values match exactly.
+- Package: com.drivelite.launcher, version 0.2, version code 2, min SDK 21, target SDK 34.
+- APK size: 115,189 bytes; SHA-256: 1b517080313181225a9c7231dba485a189489ea83db51fe4cd6b92cdba4ef24c.
+- No native libraries bundled. No background update service.
 
-## APK build and verification (official Android SDK 35)
+## Physical unit testing pending
 
-- AAPT2 resource compilation and resource linking passed.
-- All Java sources compiled against the Android platform 35 API, D8 conversion passed with minimum API 21.
-- APK signed with Android v1 and v2 schemes; apksigner verified the package for APIs 21–27 and all supported SDKs.
-- zipalign and zip integrity checks passed.
-- Package: com.drivelite.launcher, version 0.1 (code 1), minimum SDK 21, target SDK 34.
-- No ABI-specific native libraries. APK size 98,805 bytes.
-- SHA-256: 8bc60b66cd30de22745f9bb99d62e7b8d7349cb6129fd995def80dee6996a479
+v0.1 worked on the user's stereo. v0.2 has not yet run on it. Verify actual native shade behavior, Wi-Fi/Bluetooth direct switching and fallback, location settings, brightness in sunlight, and Android package installer permissions. The updater is manual and must reject mismatched packages/signatures/digests; the full in-app update path can only be verified with a newer signed release on the actual device. RAM use and OEM-specific behavior are not claimed.
 
-## Not tested
-
-- Gradle assemble and Android Lint; the published APK was built directly with the official Android SDK build tools.
-- Installation and runtime on an Android emulator or real AC8227L.
-- Player transport behavior, head unit hardware volume, storage detection, screenshots, OEM Home selection and permissions.
-- Live weather network requests from this execution environment.
-- Actual RAM, CPU or power measurements.
-
-The Android SDK and build tools were installed for the direct APK build. No emulator or connected stereo is available for runtime testing.
-
-Compilation and package verification passed; physical installation and runtime behavior are not yet confirmed. Run the hardware test checklist in README before selecting DriveLite as the default launcher.
+Use v0.2 over v0.1 without uninstalling; the signing key matches. If an OEM installer rejects it, send the exact error. CI-generated artifacts use a separate debug key; use the released signed APK for installation.

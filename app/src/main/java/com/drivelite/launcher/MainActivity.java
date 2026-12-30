@@ -3,7 +3,6 @@ package com.drivelite.launcher;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.Notification;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -19,11 +18,14 @@ import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import java.io.File;
 import android.os.*;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.provider.Settings;
-import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
@@ -39,22 +41,28 @@ public final class MainActivity extends Activity {
     private static final String MUSIC="music", VIDEO="video", MAPS="maps", BROWSER="browser", AUTO="auto";
     private static final int LOCATION_REQUEST=702;
     private static final int FILE_REQUEST=703;
+    private static final int BLUETOOTH_REQUEST=704;
+    private static final int INSTALL_PERMISSION_REQUEST=705;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService weatherWorker=Executors.newSingleThreadExecutor();
     private final ExecutorService appWorker=Executors.newSingleThreadExecutor();
+    private final ExecutorService updateWorker=Executors.newSingleThreadExecutor();
     private android.content.SharedPreferences prefs;
     private AudioManager audio;
     private LinearLayout root;
     private TextView clock, ampm, date, temperature, city, track, artist, muteLabel;
     private Glyph weatherIcon, playIcon, muteIcon;
-    private LinearLayout notifications;
+    private Glyph wifiGlyph, bluetoothGlyph, locationGlyph;
+    private View wifiTile, bluetoothTile, locationTile;
+    private boolean saverNightShown, updateBusy, awaitingInstallPermission;
+    private String updateStatus="";
+    private UpdateClient.Release availableUpdate;
+    private File pendingUpdate;
     private MediaController controller;
     private String page="home";
     private boolean active, destroyed, night, weatherBusy, locationBusy;
     private int background, card, card2, foreground, secondary, accent, stroke;
     private float scale=1f;
-    private float downX,downY;
-    private boolean swipeEligible;
     private LocationManager locationManager;
     private LocationListener locationListener;
     private long lastWeatherAttempt;
@@ -71,16 +79,16 @@ public final class MainActivity extends Activity {
     private final Runnable tick=new Runnable(){public void run(){
         if(!active||destroyed)return;
         boolean expectedNight=calculateNight();
-        if(night!=expectedNight&&!page.equals("saver")) render(page);
+        if(page.equals("saver")){if(saverNightShown!=saverNight())showSaver();}
+        else if(night!=expectedNight)render(page);
         updateClockAndWeather();
-        if(page.equals("home"))refreshMedia();
-        if(page.equals("panel"))refreshNotifications();
+        if(page.equals("home")){refreshMedia();refreshToggles();}
         if(page.equals("more")&&!lastStorageSummary.equals(storageSummary()))showMore(false);
         maybeWeather(false);
-        ui.postDelayed(this,page.equals("home")?5000L:page.equals("panel")?5000L:page.equals("more")?5000L:15000L);
+        ui.postDelayed(this,page.equals("home")||page.equals("more")?5000L:15000L);
     }};
     private final Runnable saver=new Runnable(){public void run(){
-        if(active && page.equals("home") && prefs.getInt("saverDelay",120)>0)showSaver();
+        if(active && hasWindowFocus() && page.equals("home") && prefs.getInt("saverDelay",120)>0)showSaver();
     }};
     private final Runnable locationTimeout=new Runnable(){public void run(){
         if(locationBusy){stopLocation();toast("No location fix. Enter a city in Settings.");}
@@ -107,9 +115,13 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         destroyed=true;ui.removeCallbacksAndMessages(null);stopLocation();
-        weatherWorker.shutdownNow();appWorker.shutdownNow();super.onDestroy();
+        weatherWorker.shutdownNow();appWorker.shutdownNow();updateWorker.shutdownNow();super.onDestroy();
     }
-    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(focus){immersive();refreshToggles();resetIdle();}
+        else ui.removeCallbacks(saver);
+    }
     @Override public void onBackPressed(){
         if(!page.equals("home"))showHome();
         else if(!isCurrentHome()){super.onBackPressed();}
@@ -119,35 +131,46 @@ public final class MainActivity extends Activity {
         ResolveInfo r=getPackageManager().resolveActivity(i,PackageManager.MATCH_DEFAULT_ONLY);
         return r!=null&&r.activityInfo!=null&&getPackageName().equals(r.activityInfo.packageName);
     }
+    /** Keep the real status bar visible while using the launcher so its shade owns downward swipes. */
     private void immersive(){
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|
-            View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        boolean screenSaver=page.equals("saver");
+        int flags=View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+        if(screenSaver){
+            flags|=View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+            getWindow().setStatusBarColor(Color.BLACK);
+        }else{
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            getWindow().setStatusBarColor(night||Build.VERSION.SDK_INT<23?0xff101214:background);
+            if(!night&&Build.VERSION.SDK_INT>=23)flags|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            // Keep Android navigation and status bars available; do not intercept shade gestures.
+        }
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+        getWindow().setNavigationBarColor(0xff101214);
     }
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
         if(e.getAction()==MotionEvent.ACTION_DOWN){
             if(page.equals("saver")){showHome();return true;}
-            downX=e.getX();downY=e.getY();swipeEligible=page.equals("home")&&downY<px(55);resetIdle();
-        }else if(e.getAction()==MotionEvent.ACTION_UP && swipeEligible){
-            swipeEligible=false;
-            if(e.getY()-downY>px(65)&&Math.abs(e.getX()-downX)<px(100)&&page.equals("home")){
-                MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
-                super.dispatchTouchEvent(cancel);cancel.recycle();showPanel();return true;
-            }
+            resetIdle();
         }
-        if(e.getAction()==MotionEvent.ACTION_CANCEL)swipeEligible=false;
         return super.dispatchTouchEvent(e);
     }
     @Override public void onUserInteraction(){super.onUserInteraction();resetIdle();}
     private void resetIdle(){
         ui.removeCallbacks(saver);
         int seconds=prefs==null?0:prefs.getInt("saverDelay",120);
-        if(active&&page.equals("home")&&seconds>0)ui.postDelayed(saver,seconds*1000L);
+        if(active&&hasWindowFocus()&&page.equals("home")&&seconds>0)ui.postDelayed(saver,seconds*1000L);
     }
     private void sizeScale(){
         android.util.DisplayMetrics m=getResources().getDisplayMetrics();
         float w=m.widthPixels/m.density,h=m.heightPixels/m.density;
+        if(!page.equals("saver")){
+            android.util.DisplayMetrics real=new android.util.DisplayMetrics();getWindowManager().getDefaultDisplay().getRealMetrics(real);
+            int status=getResources().getIdentifier("status_bar_height","dimen","android");
+            int nav=getResources().getIdentifier("navigation_bar_height","dimen","android");
+            int bars=(status>0?getResources().getDimensionPixelSize(status):dp(24))+(nav>0?getResources().getDimensionPixelSize(nav):dp(24));
+            h=Math.min(h,(real.heightPixels-bars)/m.density);
+        }
         scale=Math.max(.55f,Math.min(1.65f,Math.min(w/850f,h/420f)));
     }
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -158,22 +181,24 @@ public final class MainActivity extends Activity {
         if(night){background=0xff101214;card=0xff1d2022;card2=0xff292c2e;foreground=0xfff6eddc;secondary=0xffbcb6ab;accent=0xffe7c481;stroke=0xff373a3c;}
         else{background=0xfff4f0e8;card=0xffe8e2d8;card2=0xffdcd4c7;foreground=0xff202020;secondary=0xff625b51;accent=0xff986727;stroke=0xffd2c9bb;}
     }
+    private boolean saverNight(){return DashboardLogic.night("auto",new Date(),sunrise,sunset);}
+    private int daySaverBrightness(){return prefs.getInt("saverDayBrightness",45);}
+    private int nightSaverBrightness(){return prefs.getInt("saverNightBrightness",prefs.getInt("saverBrightness",12));}
     private void brightness(boolean saverMode){
         WindowManager.LayoutParams w=getWindow().getAttributes();
-        int percent=saverMode?prefs.getInt("saverBrightness",12):prefs.getInt("brightness",-1);
+        int percent=saverMode?DashboardLogic.saverBrightness(saverNight(),daySaverBrightness(),nightSaverBrightness()):prefs.getInt("brightness",-1);
         w.screenBrightness=percent<0?-1f:Math.max(.02f,Math.min(1f,percent/100f));
         getWindow().setAttributes(w);
     }
     private void resetPage(String name){
-        page=name;drawerToken++;swipeEligible=false;sizeScale();palette();brightness(name.equals("saver"));
+        page=name;drawerToken++;sizeScale();palette();brightness(name.equals("saver"));
         clock=ampm=date=temperature=city=track=artist=muteLabel=null;
-        weatherIcon=playIcon=muteIcon=null;notifications=null;controller=null;
+        weatherIcon=playIcon=muteIcon=null;wifiGlyph=bluetoothGlyph=locationGlyph=null;wifiTile=bluetoothTile=locationTile=null;controller=null;
         root=column();root.setBackgroundColor(background);root.setPadding(px(18),px(8),px(18),px(16));
         setContentView(root);immersive();resetIdle();
     }
     private void render(String name){
         switch(name){
-            case "panel":showPanel();break;
             case "more":showMore(false);break;
             case "hidden":showMore(true);break;
             case "settings":showSettings();break;
@@ -230,12 +255,17 @@ public final class MainActivity extends Activity {
     private void showHome(){
         resetPage("home");
         LinearLayout header=row();stretch(header);
-        LinearLayout wifi=iconButton("wifi","Wi-Fi settings",accent,()->settingsIntent(Settings.ACTION_WIFI_SETTINGS));
-        LinearLayout bt=iconButton("bluetooth","Bluetooth settings",accent,()->settingsIntent(Settings.ACTION_BLUETOOTH_SETTINGS));
-        LinearLayout bell=iconButton("bell","Notifications and quick controls",accent,this::showPanel);
+        LinearLayout wifi=iconButton("wifi","Wi-Fi",secondary,this::toggleWifi);
+        LinearLayout bt=iconButton("bluetooth","Bluetooth",secondary,this::toggleBluetooth);
+        LinearLayout loc=iconButton("location","Location settings",secondary,()->settingsIntent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+        wifiTile=wifi;bluetoothTile=bt;locationTile=loc;
+        wifiGlyph=(Glyph)wifi.getChildAt(0);bluetoothGlyph=(Glyph)bt.getChildAt(0);locationGlyph=(Glyph)loc.getChildAt(0);
+        wifi.setOnLongClickListener(v->{settingsIntent(Settings.ACTION_WIFI_SETTINGS);return true;});
+        bt.setOnLongClickListener(v->{settingsIntent(Settings.ACTION_BLUETOOTH_SETTINGS);return true;});
         header.addView(wifi,new LinearLayout.LayoutParams(px(45),px(38)));gap(header,6);
         header.addView(bt,new LinearLayout.LayoutParams(px(45),px(38)));gap(header,6);
-        header.addView(bell,new LinearLayout.LayoutParams(px(45),px(38)));
+        header.addView(loc,new LinearLayout.LayoutParams(px(45),px(38)));
+        refreshToggles();
         root.addView(header,new LinearLayout.LayoutParams(-1,px(40)));gap(root,8);
         LinearLayout main=row();main.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);left.setPadding(px(13),0,px(7),0);
@@ -276,57 +306,69 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);
         LinearLayout items=column();scroll.addView(items,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));return items;
     }
-    private void showPanel(){
-        resetPage("panel");
-        LinearLayout head=row();LinearLayout dates=column();addTime(dates,44,20,foreground,false);date=label("",18,secondary,false);dates.addView(date,fill());head.addView(dates,new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout settings=iconButton("settings","Launcher settings",accent,this::showSettings);head.addView(settings,new LinearLayout.LayoutParams(px(50),px(46)));gap(head,9);head.addView(iconButton("back","Close panel",accent,this::showHome),new LinearLayout.LayoutParams(px(50),px(46)));
-        root.addView(head,fill());gap(root,12);
-        tileRow(root,new String[]{"wifi","bluetooth",isMuted()?"mute":"volume","maps",night?"moon":"sun","settings"},new String[]{"Wi-Fi","Bluetooth",isMuted()?"Unmute":"Mute","Android Auto",night?"Day mode":"Night mode","Settings"},
-            new Runnable[]{()->settingsIntent(Settings.ACTION_WIFI_SETTINGS),()->settingsIntent(Settings.ACTION_BLUETOOTH_SETTINGS),()->{toggleMute();showPanel();},()->launchShortcut(AUTO),()->{prefs.edit().putString("theme",night?"day":"night").apply();showPanel();},this::showSettings},null,79);
-        gap(root,10);
-        int brightness=prefs.getInt("brightness",-1);if(brightness<0)try{brightness=Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS)*100/255;}catch(Exception e){brightness=65;}
-        slider(root,"sun","Launcher brightness",100,brightness,v->{prefs.edit().putInt("brightness",Math.max(2,v)).apply();brightness(false);});
-        int max=audio==null?15:audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);int vol=audio==null?0:audio.getStreamVolume(AudioManager.STREAM_MUSIC);
-        slider(root,"volume","Media volume",max,vol,v->{try{if(audio!=null)audio.setStreamVolume(AudioManager.STREAM_MUSIC,v,0);}catch(RuntimeException e){toast("Volume unavailable on this unit");}});
-        LinearLayout bar=row();bar.addView(label("Notifications",20,foreground,true),new LinearLayout.LayoutParams(0,-2,1));
-        TextView clear=label("Clear all",16,accent,true);clear.setPadding(px(14),px(12),px(14),px(12));clear.setOnClickListener(v->{MediaAccess.clearDismissible();refreshNotifications();});bar.addView(clear);root.addView(bar,fill());
-        notifications=scrollContent();refreshNotifications();updateClockAndWeather();
+    private WifiManager wifiManager(){return (WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);}
+    private BluetoothAdapter bluetoothAdapter(){
+        try{BluetoothManager manager=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE);return manager==null?null:manager.getAdapter();}
+        catch(RuntimeException e){return null;}
     }
-    private interface IntChange{void changed(int value);}
-    private void slider(LinearLayout target,String icon,String name,int max,int current,IntChange change){
-        LinearLayout r=row();r.addView(glyph(icon,accent),new LinearLayout.LayoutParams(px(31),px(31)));gap(r,12);
-        SeekBar seek=new SeekBar(this);seek.setMax(Math.max(1,max));seek.setProgress(Math.max(0,Math.min(max,current)));seek.setProgressTintList(ColorStateList.valueOf(accent));seek.setThumbTintList(ColorStateList.valueOf(accent));seek.setContentDescription(name);
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean user){if(user)change.changed(p);}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
-        r.addView(seek,new LinearLayout.LayoutParams(0,px(37),1));target.addView(r,fill());
+    private boolean bluetoothPermission(){
+        return Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;
     }
-    private String notificationSignature="";
-    private void refreshNotifications(){
-        if(notifications==null)return;
-        StatusBarNotification[] all=MediaAccess.snapshot();
-        String usb=storageSummary();StringBuilder signature=new StringBuilder(usb).append(MediaAccess.instance!=null);
-        int count=0;
-        if(all!=null)for(StatusBarNotification n:all){if(n==null||n.getNotification()==null)continue;Notification no=n.getNotification();if((no.flags&Notification.FLAG_GROUP_SUMMARY)!=0)continue;Bundle x=no.extras;signature.append(n.getKey()).append(n.getPostTime()).append(x==null?"":x.getCharSequence(Notification.EXTRA_TITLE));if(++count>=12)break;}
-        String sig=signature.toString();
-        if(notifications.getChildCount()>0&&notificationSignature.equals(sig))return;
-        notificationSignature=sig;notifications.removeAllViews();
-        if(!usb.isEmpty())item(notifications,"usb",usb,"Open File Manager",this::openFiles,null);
-        if(MediaAccess.instance==null){item(notifications,"bell","Enable notification access","Optional • also allows music information",this::notificationPermission,null);return;}
-        count=0;
-        if(all!=null)for(StatusBarNotification n:all){
-            if(n==null||getPackageName().equals(n.getPackageName()))continue;Notification no=n.getNotification();if(no==null||(no.flags&Notification.FLAG_GROUP_SUMMARY)!=0)continue;
-            Bundle e=no.extras;String title=e==null?"":String.valueOf(e.getCharSequence(Notification.EXTRA_TITLE,""));
-            String app=appLabel(n.getPackageName());
-            // Show application and title only; no message bodies or notification history stored.
-            if(title.trim().isEmpty())title=app;
-            final android.app.PendingIntent intent=no.contentIntent;final String pkg=n.getPackageName();
-            item(notifications,"bell",title,app,()->{try{if(intent!=null)intent.send();else launchPackage(pkg);}catch(Exception ex){toast("Notification no longer available");}},null);
-            if(++count>=12)break;
+    private int wifiState(){
+        try{WifiManager w=wifiManager();if(w==null)return -1;int state=w.getWifiState();
+            return state==WifiManager.WIFI_STATE_ENABLED?1:state==WifiManager.WIFI_STATE_DISABLED?0:state==WifiManager.WIFI_STATE_ENABLING||state==WifiManager.WIFI_STATE_DISABLING?2:-1;
+        }catch(RuntimeException e){return -1;}
+    }
+    private int btState(){
+        if(!bluetoothPermission())return -1;
+        try{BluetoothAdapter b=bluetoothAdapter();if(b==null)return -1;int state=b.getState();
+            return state==BluetoothAdapter.STATE_ON?1:state==BluetoothAdapter.STATE_OFF?0:state==BluetoothAdapter.STATE_TURNING_ON||state==BluetoothAdapter.STATE_TURNING_OFF?2:-1;
+        }catch(RuntimeException e){return -1;}
+    }
+    private int locationState(){
+        try{LocationManager m=(LocationManager)getSystemService(LOCATION_SERVICE);if(m==null)return -1;
+            if(Build.VERSION.SDK_INT>=28)return m.isLocationEnabled()?1:0;
+            return Settings.Secure.getInt(getContentResolver(),Settings.Secure.LOCATION_MODE,Settings.Secure.LOCATION_MODE_OFF)!=Settings.Secure.LOCATION_MODE_OFF?1:0;
+        }catch(RuntimeException e){return -1;}
+    }
+    private void paintToggle(Glyph icon,View tile,int state,String name){
+        if(icon==null||tile==null)return;
+        icon.color(state==1?accent:state==2?foreground:night?0xff7d8185:0xff79736c);
+        tile.setContentDescription(name+" "+(state==1?"on":state==0?"off":state==2?"changing":"status unavailable"));
+    }
+    private void refreshToggles(){
+        if(!page.equals("home")||wifiGlyph==null)return;
+        paintToggle(wifiGlyph,wifiTile,wifiState(),"Wi-Fi");
+        paintToggle(bluetoothGlyph,bluetoothTile,btState(),"Bluetooth");
+        paintToggle(locationGlyph,locationTile,locationState(),"Location · opens settings");
+    }
+    private void refreshToggleSoon(){
+        refreshToggles();ui.postDelayed(this::refreshToggles,600);ui.postDelayed(this::refreshToggles,1800);
+    }
+    private void toggleWifi(){
+        int state=wifiState();
+        if(state==2){toast("Wi-Fi is changing…");return;}
+        if(Build.VERSION.SDK_INT<29&&state>=0)try{
+            WifiManager w=wifiManager();if(w!=null&&w.setWifiEnabled(state!=1)){refreshToggleSoon();return;}
+        }catch(RuntimeException ignored){}
+        if(Build.VERSION.SDK_INT>=29&&open(new Intent(Settings.Panel.ACTION_WIFI)))return;
+        settingsIntent(Settings.ACTION_WIFI_SETTINGS);
+    }
+    private void toggleBluetooth(){
+        if(!bluetoothPermission()){
+            if(Build.VERSION.SDK_INT>=31){requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},BLUETOOTH_REQUEST);return;}
         }
-        if(count==0&&usb.isEmpty())notifications.addView(label("No notifications",17,secondary,false),fill());
+        int state=btState();if(state==2){toast("Bluetooth is changing…");return;}
+        if(Build.VERSION.SDK_INT<33&&state>=0)try{
+            BluetoothAdapter b=bluetoothAdapter();if(b!=null&&(state==1?b.disable():b.enable())){refreshToggleSoon();return;}
+        }catch(RuntimeException ignored){}
+        settingsIntent(Settings.ACTION_BLUETOOTH_SETTINGS);
     }
+
     private void showSaver(){
         resetPage("saver");root.setBackgroundColor(Color.BLACK);root.setPadding(px(12),px(12),px(12),px(12));root.setGravity(Gravity.CENTER);
-        int dim=0xffa69278;
+        saverNightShown=saverNight();
+        int dim=saverNightShown?0xffa69278:0xffeee3d0;
         LinearLayout center=column();center.setGravity(Gravity.CENTER);addTime(center,115,39,dim,true);
         gap(center,8);date=label("",25,dim,false);date.setGravity(Gravity.CENTER);center.addView(date,fill());gap(center,13);
         LinearLayout w=row();w.setGravity(Gravity.CENTER);weatherIcon=glyph("moon",dim);w.addView(weatherIcon,new LinearLayout.LayoutParams(px(35),px(35)));gap(w,10);temperature=label("",31,dim,true);w.addView(temperature);
@@ -336,15 +378,98 @@ public final class MainActivity extends Activity {
         resetPage("settings");titleBar("Settings",this::showHome);LinearLayout list=scrollContent();
         item(list,"moon","Appearance",themeLabel(),()->choice("Appearance",new String[]{"Automatic · sunrise / sunset","Light · day","Dark · night"},new String[]{"auto","day","night"},prefs.getString("theme","auto"),s->{prefs.edit().putString("theme",s).apply();showSettings();}),null);
         int delay=prefs.getInt("saverDelay",120);item(list,"sun","Screensaver",delay==0?"Off":delay+" seconds · tap to wake",()->choice("Screensaver delay",new String[]{"Off","30 seconds","1 minute","2 minutes","5 minutes","10 minutes"},new String[]{"0","30","60","120","300","600"},String.valueOf(delay),s->{prefs.edit().putInt("saverDelay",Integer.parseInt(s)).apply();showSettings();}),null);
-        item(list,"moon","Screensaver brightness",prefs.getInt("saverBrightness",12)+"% · black background",()->choice("Screensaver brightness",new String[]{"5%","10%","12%","20%","30%"},new String[]{"5","10","12","20","30"},String.valueOf(prefs.getInt("saverBrightness",12)),s->{prefs.edit().putInt("saverBrightness",Integer.parseInt(s)).apply();showSettings();}),null);
+        item(list,"sun","Day screensaver brightness",daySaverBrightness()+"% · brighter clock on black",()->brightnessChoice("Day screensaver brightness","saverDayBrightness",daySaverBrightness(),false),null);
+        item(list,"moon","Night screensaver brightness",nightSaverBrightness()+"% · dim clock on black",()->brightnessChoice("Night screensaver brightness","saverNightBrightness",nightSaverBrightness(),true),null);
         item(list,"sun","Preview screensaver","Tap anywhere or press Back to return",this::showSaver,null);
         item(list,"cloud","Weather location",place.isEmpty()?"Choose city or use approximate location":place,this::weatherDialog,null);
-        item(list,"bell","Music and notification access",MediaAccess.instance==null?"Not granted · optional":"Connected",this::notificationPermission,null);
+        item(list,"music","Music controls access",MediaAccess.instance==null?"Not granted · optional Android notification access":"Connected",this::notificationPermission,null);
         item(list,"settings","App shortcuts","Choose the installed app for each button",this::shortcutSettings,null);
+        item(list,"download","Software update",installedVersion()+" · "+(updateStatus.isEmpty()?"Check GitHub for a newer version":updateStatus),this::softwareUpdate,null);
+        item(list,"sun","Launcher brightness",prefs.getInt("brightness",-1)<0?"System default":prefs.getInt("brightness",-1)+"%",()->brightnessChoice("Launcher brightness","brightness",prefs.getInt("brightness",-1),false),null);
         item(list,"sun","Use system brightness","Reset launcher-only brightness override",()->{prefs.edit().putInt("brightness",-1).apply();brightness(false);toast("Using system brightness");},null);
         item(list,"apps","Default Home app","Choose DriveLite after testing",()->settingsIntent(Settings.ACTION_HOME_SETTINGS),null);
         item(list,"settings","Android settings","Wi-Fi, Bluetooth, sound, apps and system controls",()->settingsIntent(Settings.ACTION_SETTINGS),null);
         item(list,"settings","Device information","Android "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL, this::deviceInfo,null);
+    }
+    private String installedVersion(){
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(Exception e){return "0.2";}
+    }
+    private boolean canInstallUpdates(){
+        try{return Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls();}
+        catch(RuntimeException e){return false;}
+    }
+    private void updateUi(String status){
+        updateStatus=status;if(active&&page.equals("settings"))showSettings();
+    }
+    private void softwareUpdate(){
+        if(updateBusy){toast("Update request in progress…");return;}
+        if(pendingUpdate!=null&&pendingUpdate.isFile()){offerInstall();return;}
+        if(availableUpdate!=null){offerDownload(availableUpdate);return;}
+        String current=installedVersion();updateBusy=true;updateUi("Checking GitHub…");
+        updateWorker.execute(()->{
+            try{UpdateClient.Release release=UpdateClient.latest(current);ui.post(()->{
+                if(destroyed)return;updateBusy=false;availableUpdate=release;
+                updateUi(release==null?"Up to date":"Version "+release.version()+" available");
+                if(!active||!page.equals("settings"))return;
+                if(release==null)new AlertDialog.Builder(this).setTitle("DriveLite is up to date").setMessage("Installed version "+current).setPositiveButton("OK",null).show();
+                else offerDownload(release);
+            });}catch(Exception ex){ui.post(()->{if(destroyed)return;updateBusy=false;updateUi("Could not check for updates");if(active&&page.equals("settings"))updateError("Check internet connection and try again.");});}
+        });
+    }
+    private void offerDownload(UpdateClient.Release release){
+        if(!active||destroyed)return;
+        new AlertDialog.Builder(this).setTitle("DriveLite "+release.version()+" available")
+            .setMessage("Installed: "+installedVersion()+"\nNew version: "+release.version()+"\nDownload: "+String.format(Locale.US,"%.0f KB",release.size/1024f)+"\n\nDownload from the official DriveLite GitHub release. Android will ask for installation confirmation.")
+            .setPositiveButton("Download & install",(d,w)->downloadUpdate(release))
+            .setNeutralButton("Release page",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse(UpdatePolicy.REPO+"/releases/tag/"+release.tag))))
+            .setNegativeButton("Later",(d,w)->{availableUpdate=null;}).show();
+    }
+    private void downloadUpdate(UpdateClient.Release release){
+        if(updateBusy||destroyed)return;updateBusy=true;updateUi("Downloading & verifying…");
+        updateWorker.execute(()->{
+            try{File file=UpdateClient.download(this,release);ui.post(()->{
+                if(destroyed)return;updateBusy=false;pendingUpdate=file;availableUpdate=release;updateUi("Update verified · ready to install");
+                if(active&&page.equals("settings"))offerInstall();
+            });}catch(Exception ex){ui.post(()->{if(destroyed)return;updateBusy=false;pendingUpdate=null;availableUpdate=null;updateUi("Update verification or download failed");
+                if(active&&page.equals("settings"))updateError(ex instanceof SecurityException?"APK did not match the expected package, checksum or signing certificate. It will not be installed.":"Download failed. Check your connection and retry.");
+            });}
+        });
+    }
+    private void updateError(String message){
+        new AlertDialog.Builder(this).setTitle("Software update").setMessage(message)
+            .setPositiveButton("OK",null)
+            .setNeutralButton("Open GitHub Releases",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse(UpdatePolicy.REPO+"/releases")))).show();
+    }
+    private void offerInstall(){
+        if(pendingUpdate==null||!pendingUpdate.isFile()||destroyed||!active)return;
+        if(!canInstallUpdates()){
+            new AlertDialog.Builder(this).setTitle("Allow app updates")
+                .setMessage("Android requires permission for DriveLite to install its verified update. Enable Allow from this source, then return. You can turn this permission off again after the update.")
+                .setNegativeButton("Later",null).setPositiveButton("Open permission settings",(d,w)->{
+                    try{awaitingInstallPermission=true;startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),INSTALL_PERMISSION_REQUEST);}
+                    catch(RuntimeException ex){awaitingInstallPermission=false;updateError("Installer permission settings are unavailable on this firmware.");}
+                }).show();
+        }else launchUpdateInstaller();
+    }
+    private void launchUpdateInstaller(){
+        if(pendingUpdate==null||!pendingUpdate.isFile())return;
+        if(!canInstallUpdates()){offerInstall();return;}
+        Uri uri=UpdateFileProvider.URI;
+        Intent installer=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,UpdateClient.MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        installer.setClipData(ClipData.newRawUri("DriveLite update",uri));
+        if(!open(installer)){
+            Intent fallback=new Intent(Intent.ACTION_INSTALL_PACKAGE,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            fallback.setClipData(ClipData.newRawUri("DriveLite update",uri));
+            if(!open(fallback)){updateError("Android package installer is unavailable. Download the release in your browser instead.");return;}
+        }
+        // Keep the cache APK until the installer has finished reading it.
+        pendingUpdate=null;availableUpdate=null;updateStatus="Check GitHub for a newer version";
+    }
+    private void brightnessChoice(String title,String key,int value,boolean dim){
+        String[] names=dim?new String[]{"5%","10%","12%","15%","20%","30%","45%"}:new String[]{"15%","30%","45%","60%","75%","90%","100%"};
+        String[] values=dim?new String[]{"5","10","12","15","20","30","45"}:new String[]{"15","30","45","60","75","90","100"};
+        choice(title,names,values,String.valueOf(value),s->{prefs.edit().putInt(key,Integer.parseInt(s)).apply();showSettings();});
     }
     private void deviceInfo(){
         android.util.DisplayMetrics m=new android.util.DisplayMetrics();getWindowManager().getDefaultDisplay().getRealMetrics(m);
@@ -471,6 +596,12 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==INSTALL_PERMISSION_REQUEST){
+            awaitingInstallPermission=false;
+            if(pendingUpdate!=null&&canInstallUpdates())launchUpdateInstaller();
+            else toast("Allow app installation, then tap Software update again.");
+            return;
+        }
         if(request==FILE_REQUEST && result==RESULT_OK && data!=null&&data.getData()!=null){
             Uri uri=data.getData();String type=getContentResolver().getType(uri);Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,type==null?"*/*":type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             if(!open(i))toast("No installed app can open this file");
@@ -546,7 +677,7 @@ public final class MainActivity extends Activity {
         if(temperature!=null){
             boolean hasWeather=weatherUpdated>0&&!Double.isNaN(degrees);
             temperature.setText(DashboardLogic.temperature(hasWeather?degrees:Double.NaN)+(hasWeather&&DashboardLogic.stale(now.getTime(),weatherUpdated)?"*":""));
-            if(weatherIcon!=null)weatherIcon.kind(DashboardLogic.weatherGlyph(weatherCode,night));
+            if(weatherIcon!=null)weatherIcon.kind(DashboardLogic.weatherGlyph(weatherCode,page.equals("saver")?saverNightShown:night));
             if(city!=null){
                 String detail=place.isEmpty()?"Set weather city":place;
                 if(hasWeather){detail+=" · "+DashboardLogic.weather(weatherCode);if(DashboardLogic.stale(now.getTime(),weatherUpdated))detail+=" · Cached";}
@@ -597,7 +728,8 @@ public final class MainActivity extends Activity {
         }catch(RuntimeException e){stopLocation();toast("Location unavailable. Enter city instead.");}
     }
     private void stopLocation(){ui.removeCallbacks(locationTimeout);if(locationManager!=null&&locationListener!=null)try{locationManager.removeUpdates(locationListener);}catch(RuntimeException ignored){}locationListener=null;locationBusy=false;}
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==LOCATION_REQUEST){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)requestLocation();else toast("Location denied. You can enter a city.");}}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==LOCATION_REQUEST){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)requestLocation();else toast("Location denied. You can enter a city.");}
+        else if(request==BLUETOOTH_REQUEST){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)toggleBluetooth();else settingsIntent(Settings.ACTION_BLUETOOTH_SETTINGS);}}
     private void useLocation(Location loc){
         if(weatherBusy||destroyed)return;final double a=Math.round(loc.getLatitude()*100.0)/100.0,b=Math.round(loc.getLongitude()*100.0)/100.0;
         weatherBusy=true;weatherWorker.execute(()->{
