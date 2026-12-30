@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     private Glyph weatherIcon, playIcon, muteIcon;
     private Glyph wifiGlyph, bluetoothGlyph, locationGlyph;
     private View wifiTile, bluetoothTile, locationTile;
-    private boolean saverNightShown, updateBusy, awaitingInstallPermission;
+    private boolean saverNightShown, saverPreview, updateBusy, awaitingInstallPermission;
     private String updateStatus="";
     private AlertDialog updateProgress;
     private boolean updateProgressHidden;
@@ -90,7 +90,9 @@ public final class MainActivity extends Activity {
             ensureMediaListening();refreshMute();refreshToggles();
         }
         maybeWeather(false);
-        ui.postDelayed(this,page.equals("home")||page.equals("more")?5000L:15000L);
+        // Align clock updates to the next minute, with a light foreground-only status check.
+        ui.postDelayed(this, Math.min(page.equals("home")?15000L:60000L,
+            60000L-System.currentTimeMillis()%60000L));
     }};
     private final Runnable saver=new Runnable(){public void run(){
         if(active && hasWindowFocus() && page.equals("home") && prefs.getInt("saverDelay",120)>0)showSaver();
@@ -103,6 +105,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         prefs=getSharedPreferences("drivelite",MODE_PRIVATE);
         migrateMediaShortcuts();
+        migrateV05();
         mediaMonitor=new MediaMonitor(this,ui,()->{mediaFeedback="";ui.removeCallbacks(clearMediaFeedback);refreshMedia();});
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         restoreWeather();
@@ -110,10 +113,10 @@ public final class MainActivity extends Activity {
         immersive();
         showHome();
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);showHome();}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);saverPreview=false;showHome();}
     @Override protected void onResume(){
         super.onResume();active=true;immersive();
-        if(page.equals("saver"))showHome();else render(page);
+        if(page.equals("saver"))exitSaver();else render(page);
         ui.removeCallbacks(tick);ui.post(tick);resetIdle();
         ui.postDelayed(this::offerHomeSetup, 650);
     }
@@ -134,7 +137,8 @@ public final class MainActivity extends Activity {
         else ui.removeCallbacks(saver);
     }
     @Override public void onBackPressed(){
-        if(page.equals("hidden"))showSettings();
+        if(page.equals("saver"))exitSaver();
+        else if(page.equals("hidden")||page.equals("saver_settings"))showSettings();
         else if(!page.equals("home"))showHome();
         else if(!isCurrentHome()){super.onBackPressed();}
     }
@@ -195,7 +199,7 @@ public final class MainActivity extends Activity {
     }
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
         if(e.getAction()==MotionEvent.ACTION_DOWN){
-            if(page.equals("saver")){showHome();return true;}
+            if(page.equals("saver")){exitSaver();return true;}
             resetIdle();
         }
         return super.dispatchTouchEvent(e);
@@ -234,7 +238,7 @@ public final class MainActivity extends Activity {
     private int nightSaverBrightness(){return prefs.getInt("saverNightBrightness",prefs.getInt("saverBrightness",12));}
     private void brightness(boolean saverMode){
         WindowManager.LayoutParams w=getWindow().getAttributes();
-        int percent=saverMode?DashboardLogic.saverBrightness(saverNight(),daySaverBrightness(),nightSaverBrightness()):prefs.getInt("brightness",-1);
+        int percent=saverMode?DashboardLogic.saverBrightness(saverNight(),daySaverBrightness(),nightSaverBrightness()):-1;
         w.screenBrightness=percent<0?-1f:Math.max(.02f,Math.min(1f,percent/100f));
         getWindow().setAttributes(w);
     }
@@ -251,6 +255,7 @@ public final class MainActivity extends Activity {
             case "more":showMore(false);break;
             case "hidden":showMore(true);break;
             case "settings":showSettings();break;
+            case "saver_settings":showSaverSettings();break;
             case "saver":showSaver();break;
             default:showHome();
         }
@@ -288,10 +293,10 @@ public final class MainActivity extends Activity {
         TextView v=label(title,16,foreground,true);single(v);v.setGravity(Gravity.CENTER);l.addView(v,fill());
         l.setContentDescription(title);clickable(l,card,11,action);return l;
     }
-    private void tileRow(LinearLayout parent,String[] icons,String[] labels,Runnable[] actions,String[] shortcuts,int height){
+    private void tileRow(LinearLayout parent,String[] icons,String[] labels,Runnable[] actions,int height){
         LinearLayout line=row();for(int i=0;i<labels.length;i++){
             if(i>0)gap(line,9);LinearLayout t=tile(icons[i],labels[i],actions[i]);line.addView(t,weighted(px(height)));
-            if(shortcuts!=null&&shortcuts[i]!=null){final String key=shortcuts[i];t.setOnLongClickListener(v->{chooseShortcut(key);return true;});}
+            if(i==0)t.setOnLongClickListener(v->{chooseMusicPlayer(true);return true;});
         }parent.addView(line,new LinearLayout.LayoutParams(-1,px(height)));
     }
     private void addTime(LinearLayout parent,int large,int small,int color,boolean center){
@@ -302,10 +307,10 @@ public final class MainActivity extends Activity {
         parent.addView(time,fill());
     }
     private void showHome(){
-        resetPage("home");
+        saverPreview=false;resetPage("home");
         LinearLayout header=row();
-        TextView badge=label("TATA PUNCH",17,accent,true);badge.setLetterSpacing(.13f);
-        badge.setPadding(px(10),0,0,0);header.addView(badge,new LinearLayout.LayoutParams(-2,-2));stretch(header);
+        TextView badge=label(carName(),17,accent,true);badge.setLetterSpacing(.10f);single(badge);
+        badge.setPadding(px(10),0,0,0);header.addView(badge,new LinearLayout.LayoutParams(0,-2,1));gap(header,10);
         LinearLayout wifi=iconButton("wifi","Wi-Fi",secondary,this::toggleWifi);
         LinearLayout bt=iconButton("bluetooth","Bluetooth",secondary,this::toggleBluetooth);
         LinearLayout loc=iconButton("location","Location settings",secondary,()->settingsIntent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
@@ -324,7 +329,9 @@ public final class MainActivity extends Activity {
         date=label("",22,foreground,false);single(date);left.addView(date,fill());gap(left,10);
         LinearLayout w=row();weatherIcon=glyph("cloud",accent);w.addView(weatherIcon,new LinearLayout.LayoutParams(px(43),px(43)));gap(w,10);
         LinearLayout info=column();temperature=label("",28,foreground,true);city=label("",15,secondary,false);city.setMaxLines(2);city.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(temperature,fill());gap(info,3);info.addView(city,fill());w.addView(info,new LinearLayout.LayoutParams(0,-2,1));left.addView(w,fill());
+        info.addView(temperature,fill());gap(info,3);info.addView(city,fill());
+        TextView credit=label("Weather: Open-Meteo.com",11,secondary,false);single(credit);
+        credit.setOnClickListener(v->weatherSource());info.addView(credit,fill());w.addView(info,new LinearLayout.LayoutParams(0,-2,1));left.addView(w,fill());
         w.setOnClickListener(v->weatherDialog());w.setContentDescription("Weather and city settings");
         main.addView(left,new LinearLayout.LayoutParams(0,-1,.89f));gap(main,9);
         View divider=new View(this);divider.setBackgroundColor(stroke);main.addView(divider,new LinearLayout.LayoutParams(Math.max(1,dp(1)),-1));gap(main,16);
@@ -343,10 +350,10 @@ public final class MainActivity extends Activity {
         LinearLayout mute=row();mute.setGravity(Gravity.CENTER);muteIcon=glyph("volume",foreground);mute.addView(muteIcon,new LinearLayout.LayoutParams(px(24),px(24)));gap(mute,7);muteLabel=label("Mute",15,foreground,true);single(muteLabel);mute.addView(muteLabel);clickable(mute,card2,10,this::toggleMute);mute.setContentDescription("Mute or restore media audio");
         controls.addView(mute,new LinearLayout.LayoutParams(px(107),px(44)));player.addView(controls,fill());
         main.addView(player,new LinearLayout.LayoutParams(0,-1,1.11f));root.addView(main,new LinearLayout.LayoutParams(-1,0,1));gap(root,15);
-        LinearLayout aa=row();aa.setGravity(Gravity.CENTER);aa.addView(glyph("maps",accent),new LinearLayout.LayoutParams(px(32),px(32)));gap(aa,12);aa.addView(label("Android Auto",24,foreground,true));clickable(aa,card,11,()->launchShortcut(AUTO));aa.setOnLongClickListener(v->{chooseShortcut(AUTO);return true;});
+        LinearLayout aa=row();aa.setGravity(Gravity.CENTER);aa.addView(glyph("maps",accent),new LinearLayout.LayoutParams(px(32),px(32)));gap(aa,12);aa.addView(label("Android Auto",24,foreground,true));clickable(aa,card,11,()->launchShortcut(AUTO));
         root.addView(aa,new LinearLayout.LayoutParams(-1,px(54)));gap(root,10);
         tileRow(root,new String[]{"music","maps","video","browser","settings","more"},new String[]{"Music","Maps","Videos","Browser","Settings","More"},
-            new Runnable[]{()->launchShortcut(MUSIC),()->launchShortcut(MAPS),()->launchShortcut(VIDEO),()->launchShortcut(BROWSER),this::showSettings,()->showMore(false)},new String[]{MUSIC,MAPS,VIDEO,BROWSER,null,null},90);
+            new Runnable[]{this::openSelectedMusic,()->launchShortcut(MAPS),()->launchShortcut(VIDEO),()->launchShortcut(BROWSER),this::showSettings,()->showMore(false)},90);
         updateClockAndWeather();ensureMediaListening();refreshMedia();resetIdle();
     }
     private void titleBar(String heading,Runnable back){
@@ -423,24 +430,22 @@ public final class MainActivity extends Activity {
         LinearLayout center=column();center.setGravity(Gravity.CENTER);addTime(center,115,39,dim,true);
         gap(center,8);date=label("",25,dim,false);date.setGravity(Gravity.CENTER);center.addView(date,fill());gap(center,13);
         LinearLayout w=row();w.setGravity(Gravity.CENTER);weatherIcon=glyph("moon",dim);w.addView(weatherIcon,new LinearLayout.LayoutParams(px(35),px(35)));gap(w,10);temperature=label("",31,dim,true);w.addView(temperature);
-        center.addView(w,fill());root.addView(center,fill());updateClockAndWeather();
+        center.addView(w,fill());
+        TextView source=label("Open-Meteo.com",11,dim,false);source.setGravity(Gravity.CENTER);center.addView(source,fill());
+        root.addView(center,fill());updateClockAndWeather();
     }
     private void showSettings(){
         resetPage("settings");titleBar("Settings",this::showHome);LinearLayout list=scrollContent();
         item(list,"moon","Appearance",themeLabel(),()->choice("Appearance",new String[]{"Automatic · sunrise / sunset","Light · day","Dark · night"},new String[]{"auto","day","night"},prefs.getString("theme","auto"),s->{prefs.edit().putString("theme",s).apply();showSettings();}),null);
         item(list,"apps","System bars",fullscreen()?"Auto-hide · swipe from screen edge":"Always visible · firmware fallback",()->choice("System bars",new String[]{"Auto-hide (fullscreen)","Always visible"},new String[]{"auto","visible"},fullscreen()?"auto":"visible",s->{prefs.edit().putBoolean("fullscreen",s.equals("auto")).apply();showSettings();}),null);
-        int delay=prefs.getInt("saverDelay",120);item(list,"sun","Screensaver",delay==0?"Off":delay+" seconds · tap to wake",()->choice("Screensaver delay",new String[]{"Off","30 seconds","1 minute","2 minutes","5 minutes","10 minutes"},new String[]{"0","30","60","120","300","600"},String.valueOf(delay),s->{prefs.edit().putInt("saverDelay",Integer.parseInt(s)).apply();showSettings();}),null);
-        item(list,"sun","Day screensaver brightness",daySaverBrightness()+"% · brighter clock on black",()->brightnessChoice("Day screensaver brightness","saverDayBrightness",daySaverBrightness(),false),null);
-        item(list,"moon","Night screensaver brightness",nightSaverBrightness()+"% · dim clock on black",()->brightnessChoice("Night screensaver brightness","saverNightBrightness",nightSaverBrightness(),true),null);
-        item(list,"sun","Preview screensaver","Tap anywhere or press Back to return",this::showSaver,null);
+        item(list,"maps","Car name",carName(),this::editCarName,null);
+        int delay=prefs.getInt("saverDelay",120);
+        item(list,"sun","Screensaver",delay==0?"Off":delay+" seconds · brightness & preview",this::showSaverSettings,null);
+        item(list,"sun","Brightness","System display settings",()->settingsIntent(Settings.ACTION_DISPLAY_SETTINGS),null);
         item(list,"cloud","Weather location",place.isEmpty()?"Choose city or use approximate location":place,this::weatherDialog,null);
-        item(list,"music","Music controls access",MediaAccess.instance==null?"Not granted · optional Android notification access":"Connected",this::notificationPermission,null);
-        item(list,"music","Preferred Music Player",appLabel(preferredMusicPackage())+" · resume on Play",this::choosePreferredPlayer,null);
-        item(list,"settings","App shortcuts","Choose the installed app for each button",this::shortcutSettings,null);
+        item(list,"music","Music player",musicSummary(),()->chooseMusicPlayer(false),null);
         item(list,"apps","Hidden apps","Manage apps hidden from More",()->showMore(true),null);
         updateDetail=item(list,"download","Software update",updateDescription(),this::softwareUpdate,null);
-        item(list,"sun","Launcher brightness",prefs.getInt("brightness",-1)<0?"System default":prefs.getInt("brightness",-1)+"%",()->brightnessChoice("Launcher brightness","brightness",prefs.getInt("brightness",-1),false),null);
-        item(list,"sun","Use system brightness","Reset launcher-only brightness override",()->{prefs.edit().putInt("brightness",-1).apply();brightness(false);toast("Using system brightness");},null);
         item(list,"apps","Default Home app",homeStatus(),this::requestHome,null);
         item(list,"apps","Startup assist",Build.VERSION.SDK_INT>=29?"Use default Home · OS restriction":prefs.getBoolean("bootAssist",false)?"On · one attempt after full boot":"Off · optional full-boot fallback",this::bootAssistSettings,null);
         item(list,"settings","Android settings","Wi-Fi, Bluetooth, sound, apps and system controls",()->settingsIntent(Settings.ACTION_SETTINGS),null);
@@ -448,7 +453,7 @@ public final class MainActivity extends Activity {
     }
     private String installedVersion(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(Exception e){return "0.4";}
+        catch(Exception e){return "0.5";}
     }
     private boolean canInstallUpdates(){
         try{return Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls();}
@@ -542,10 +547,37 @@ public final class MainActivity extends Activity {
         // Keep the cache APK until the installer has finished reading it.
         pendingUpdate=null;availableUpdate=null;updateStatus="Check GitHub for a newer version";
     }
+    private String carName(){return DashboardLogic.carName(prefs.getString("carName",DashboardLogic.DEFAULT_CAR));}
+    private void editCarName(){
+        EditText input=new EditText(this);input.setSingleLine(true);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
+        input.setText(carName());input.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(this).setTitle("Car name").setView(input)
+            .setPositiveButton("Save",(d,w)->{prefs.edit().putString("carName",DashboardLogic.carName(input.getText().toString())).apply();showSettings();})
+            .setNeutralButton("Reset",(d,w)->{prefs.edit().remove("carName").apply();showSettings();})
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void weatherSource(){
+        if(!open(new Intent(Intent.ACTION_VIEW,Uri.parse("https://open-meteo.com/"))))toast("Weather data: Open-Meteo.com · CC BY 4.0");
+    }
+    private void showSaverSettings(){
+        resetPage("saver_settings");titleBar("Screensaver",this::showSettings);LinearLayout list=scrollContent();
+        int delay=prefs.getInt("saverDelay",120);
+        item(list,"sun","Activation delay",delay==0?"Off":delay+" seconds",()->choice("Screensaver delay",
+            new String[]{"Off","30 seconds","1 minute","2 minutes","5 minutes","10 minutes"},
+            new String[]{"0","30","60","120","300","600"},String.valueOf(delay),s->{prefs.edit().putInt("saverDelay",Integer.parseInt(s)).apply();showSaverSettings();}),null);
+        item(list,"sun","Day brightness",daySaverBrightness()+"%",()->brightnessChoice("Day brightness","saverDayBrightness",daySaverBrightness(),false),null);
+        item(list,"moon","Night brightness",nightSaverBrightness()+"%",()->brightnessChoice("Night brightness","saverNightBrightness",nightSaverBrightness(),true),null);
+        item(list,"sun","Preview screensaver","Tap anywhere or Back to return",()->{saverPreview=true;showSaver();},null);
+    }
+    private void exitSaver(){
+        boolean preview=saverPreview;saverPreview=false;
+        if(preview)showSaverSettings();else showHome();
+    }
     private void brightnessChoice(String title,String key,int value,boolean dim){
         String[] names=dim?new String[]{"5%","10%","12%","15%","20%","30%","45%"}:new String[]{"15%","30%","45%","60%","75%","90%","100%"};
         String[] values=dim?new String[]{"5","10","12","15","20","30","45"}:new String[]{"15","30","45","60","75","90","100"};
-        choice(title,names,values,String.valueOf(value),s->{prefs.edit().putInt(key,Integer.parseInt(s)).apply();showSettings();});
+        choice(title,names,values,String.valueOf(value),s->{prefs.edit().putInt(key,Integer.parseInt(s)).apply();showSaverSettings();});
     }
     private void deviceInfo(){
         android.util.DisplayMetrics m=new android.util.DisplayMetrics();getWindowManager().getDefaultDisplay().getRealMetrics(m);
@@ -555,7 +587,7 @@ public final class MainActivity extends Activity {
         long boot=prefs.getLong("lastBootTime",0);
         message+="\n\nDefault Home: "+(isCurrentHome()?"RoadDeck":HomeSetup.resolvedPackage(this))+
             "\nUptime: "+(SystemClock.elapsedRealtime()/60000)+" min"+
-            "\nLast boot event: "+(boot==0?"Not observed":new Date(boot)+" · "+prefs.getString("lastBootResult",""));
+            "\nLast boot event: "+(boot==0?"Not observed":new Date(boot)+" · "+prefs.getString("lastBootResult",""))+ "\nLast update relaunch: "+prefs.getString("lastUpdateRelaunch","Not observed");
         new AlertDialog.Builder(this).setTitle("RoadDeck diagnostics").setMessage(message).setPositiveButton("OK",null).show();
     }
     private String themeLabel(){String t=prefs.getString("theme","auto");return t.equals("day")?"Light":t.equals("night")?"Dark":"Automatic · sunset / sunrise";}
@@ -633,44 +665,84 @@ public final class MainActivity extends Activity {
         }
         edit.putBoolean("mediaMappingV03",true).apply();
     }
+    private void migrateV05(){
+        if(prefs.getBoolean("settingsV05",false))return;
+        String old=prefs.getString("preferredMusicPlayer",prefs.getString("shortcut_music",MediaPolicy.METROLIST));
+        SharedPreferences.Editor e=prefs.edit().remove("brightness").remove("preferredMusicPlayer").remove("shortcut_music");
+        if(MediaPolicy.isOfflineChoice(old)){
+            e.putString("offlinePlayer",old).putBoolean("offlineSelected",true);
+        }
+        e.putBoolean("settingsV05",true).apply();
+    }
     private String shortcutPackage(String key){return prefs.getString("shortcut_"+key,defaultPackage(key));}
-    private String preferredMusicPackage(){return prefs.getString("preferredMusicPlayer",shortcutPackage(MUSIC));}
-    private void choosePreferredPlayer(){
-        List<AppEntry> apps=listApps();
-        String[] labels=new String[apps.size()+1];labels[0]="Follow Music shortcut";
-        for(int i=0;i<apps.size();i++)labels[i+1]=apps.get(i).label+" · "+apps.get(i).pkg;
-        new AlertDialog.Builder(this).setTitle("Preferred Music Player").setItems(labels,(d,i)->{
-            if(i==0)prefs.edit().remove("preferredMusicPlayer").apply();
-            else prefs.edit().putString("preferredMusicPlayer",apps.get(i-1).pkg).apply();
-            showSettings();
+    private boolean offlineSelected(){return prefs.getBoolean("offlineSelected",false);}
+    private String offlinePackage(){return prefs.getString("offlinePlayer","");}
+    private String preferredMusicPackage(){return MediaPolicy.selectedPackage(offlineSelected(),offlinePackage());}
+    private String musicSummary(){
+        String pkg=preferredMusicPackage();return offlineSelected()?"Offline · "+(pkg.isEmpty()?"Choose player":appLabel(pkg)):"Online · Metrolist";
+    }
+    private void openSelectedMusic(){
+        if(MediaAccess.instance!=null)MediaAccess.instance.cancelHandoff();
+        if(offlineSelected()&&offlinePackage().isEmpty()){chooseOfflinePlayer(true,false);return;}
+        String pkg=preferredMusicPackage();
+        if(launchPackage(pkg))return;
+        if(offlineSelected()){chooseOfflinePlayer(true,false);return;}
+        for(AppEntry a:listApps())if(a.label.equalsIgnoreCase("Metrolist")){launchEntry(a);return;}
+        toast("Install Metrolist, or long-press Music to choose offline");
+    }
+    private void chooseMusicPlayer(boolean launchAfter){
+        ArrayList<String> choices=new ArrayList<>();
+        choices.add("Online · Metrolist");choices.add("Offline · "+(offlinePackage().isEmpty()?"Choose installed player":appLabel(offlinePackage())));
+        choices.add("Change offline player");
+        choices.add("Music controls access · "+(MediaAccess.instance==null?"Not connected":"Connected"));
+        new AlertDialog.Builder(this).setTitle("Music player")
+            .setItems(choices.toArray(new String[0]),(d,i)->{
+                if(i==0){selectMusic(false,launchAfter);}
+                else if(i==1){if(offlinePackage().isEmpty())chooseOfflinePlayer(launchAfter,false);else selectMusic(true,launchAfter);}
+                else if(i==2)chooseOfflinePlayer(launchAfter,false);
+                else notificationPermission();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void selectMusic(boolean offline,boolean launchAfter){
+        if(MediaAccess.instance!=null)MediaAccess.instance.cancelHandoff();
+        if(resumeAttempt!=null){resumeAttempt.cancel();resumeAttempt=null;resumePackage="";}
+        prefs.edit().putBoolean("offlineSelected",offline).apply();
+        controller=null;mediaFeedback="";refreshMedia();
+        if(launchAfter)openSelectedMusic();else if(page.equals("settings"))showSettings();
+    }
+    /** Show identifiable local music apps first. Never silently assume a vendor package. */
+    private void chooseOfflinePlayer(boolean launchAfter,boolean all){
+        List<AppEntry> apps=listApps();ArrayList<AppEntry> candidates=new ArrayList<>();
+        for(AppEntry a:apps){
+            if(!MediaPolicy.isOfflineChoice(a.pkg))continue;
+            if(all||MediaPolicy.likelyOfflineLabel(a.label))candidates.add(a);
+        }
+        if(candidates.isEmpty()&&!all){chooseOfflinePlayer(launchAfter,true);return;}
+        if(candidates.isEmpty()){toast("No installed offline player found");return;}
+        String[] names=new String[candidates.size()+(all?0:1)];
+        for(int i=0;i<candidates.size();i++)names[i]=candidates.get(i).label+" · "+candidates.get(i).pkg;
+        if(!all)names[names.length-1]="Show other installed apps…";
+        new AlertDialog.Builder(this).setTitle("Choose offline music player").setItems(names,(d,i)->{
+            if(i==candidates.size()){chooseOfflinePlayer(launchAfter,true);return;}
+            prefs.edit().putString("offlinePlayer",candidates.get(i).pkg).apply();
+            selectMusic(true,launchAfter);
         }).setNegativeButton("Cancel",null).show();
     }
     private void launchShortcut(String key){
+        if(key.equals(MUSIC)){openSelectedMusic();return;}
         String pkg=shortcutPackage(key);if(launchPackage(pkg))return;
-        // OEM builds and forks sometimes use a different package. Try an installed label first.
-        if(!prefs.contains("shortcut_"+key))for(AppEntry a:listApps()){
+        // Fall back to the documented apps' common labels on OEM variants.
+        for(AppEntry a:listApps()){
             String label=a.label.toLowerCase(Locale.ROOT);
             boolean match=(key.equals(AUTO)&&(label.contains("headunit revived")||label.contains("open headunit")))||
-                (key.equals(MUSIC)&&label.equals("metrolist"))||(key.equals(VIDEO)&&label.equals("newpipe"))||
-                (key.equals(BROWSER)&&label.equals("via"))||(key.equals(MAPS)&&label.equals("google maps"));
+                (key.equals(VIDEO)&&label.equals("newpipe"))||(key.equals(BROWSER)&&label.equals("via"))||
+                (key.equals(MAPS)&&(label.equals("google maps")||label.equals("maps")));
             if(match){launchEntry(a);return;}
         }
-        if(key.equals(MAPS)&&!prefs.contains("shortcut_"+key)&&open(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="))))return;
-        new AlertDialog.Builder(this).setTitle(shortcutName(key)+" app not found").setMessage("Install the preferred app or choose another app already on your stereo.")
-            .setPositiveButton("Choose app",(d,w)->chooseShortcut(key)).setNegativeButton("Cancel",null).show();
-    }
-    private void shortcutSettings(){
-        String[] keys={MUSIC,VIDEO,MAPS,BROWSER,AUTO};String[] names=new String[keys.length];for(int i=0;i<keys.length;i++)names[i]=shortcutName(keys[i])+" · "+appLabel(shortcutPackage(keys[i]));
-        new AlertDialog.Builder(this).setTitle("App shortcuts").setItems(names,(d,i)->chooseShortcut(keys[i])).setNegativeButton("Close",null).show();
-    }
-    private void chooseShortcut(String key){
-        if(destroyed)return;
-        final List<AppEntry> apps=listApps();
-        if(apps.isEmpty()){toast("No apps available");return;}
-        String[] names=new String[apps.size()+1];names[0]="Restore default";for(int i=0;i<apps.size();i++)names[i+1]=apps.get(i).label+"  ·  "+apps.get(i).pkg;
-        new AlertDialog.Builder(this).setTitle("Choose "+shortcutName(key)).setItems(names,(d,i)->{
-            if(i==0)prefs.edit().remove("shortcut_"+key).apply();else prefs.edit().putString("shortcut_"+key,apps.get(i-1).pkg).apply();toast("Shortcut updated");
-        }).setNegativeButton("Cancel",null).show();
+        if(key.equals(MAPS)&&open(new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="))))return;
+        new AlertDialog.Builder(this).setTitle(shortcutName(key)+" app not found")
+            .setMessage("Install the corresponding app, or open an installed app from More.")
+            .setPositiveButton("More",(d,w)->showMore(false)).setNegativeButton("Cancel",null).show();
     }
     private String appLabel(String pkg){try{PackageManager pm=getPackageManager();return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)));}catch(Exception e){return pkg;}}
     private boolean launchPackage(String pkg){
@@ -729,11 +801,11 @@ public final class MainActivity extends Activity {
     }
     private void openCurrentPlayer(){
         if(controller!=null&&launchPackage(controller.getPackageName()))return;
-        openPreferredPlayer(preferredMusicPackage());
+        openSelectedMusic();
     }
     private void openPreferredPlayer(String pkg){
-        if(launchPackage(pkg))return;
-        launchShortcut(MUSIC);
+        if(!TextUtils.isEmpty(pkg)&&launchPackage(pkg))return;
+        openSelectedMusic();
     }
     private void rememberMedia(String pkg,String title,String name){
         if(TextUtils.isEmpty(title))return;
@@ -758,7 +830,7 @@ public final class MainActivity extends Activity {
             boolean cached=last.equals(preferredMusicPackage())&&!title.isEmpty();
             mediaCaption.setText(cached?"Last played":"Now playing");
             track.setText(cached?title:"Nothing playing");
-            artist.setText(!mediaFeedback.isEmpty()?mediaFeedback:MediaAccess.instance==null?"Enable music access":cached?"Press Play to resume":appLabel(preferredMusicPackage())+" · press Play");
+            artist.setText(!mediaFeedback.isEmpty()?mediaFeedback:MediaAccess.instance==null?"Enable music access":cached?"Press Play to resume":(preferredMusicPackage().isEmpty()?"Choose offline music player":appLabel(preferredMusicPackage())+" · press Play"));
             playIcon.kind("play");
         }else try{
             MediaMetadata meta=controller.getMetadata();String title=meta==null?null:meta.getString(MediaMetadata.METADATA_KEY_TITLE);String name=meta==null?null:meta.getString(MediaMetadata.METADATA_KEY_ARTIST);
@@ -806,9 +878,10 @@ public final class MainActivity extends Activity {
             .setPositiveButton("Enable",(d,i)->notificationPermission()).setNeutralButton("Open music",(d,i)->openPreferredPlayer(preferredMusicPackage())).setNegativeButton("Cancel",null).show();return;}
         if(!action.equals("toggle")){toast("Press Play to start the music player");return;}
         String preferred=preferredMusicPackage();
-        // Metrolist restores its saved queue after its UI starts on this head unit.
-        // For a cold session, skip the lengthy failed background attempt and use a single tap.
-        if(MediaPolicy.METROLIST.equals(preferred) && openForResume(preferred))return;
+        if(preferred.isEmpty()){chooseOfflinePlayer(true,false);return;}
+        // With no active session, open the selected player once and wait for its known queue.
+        if(openForResume(preferred))return;
+        if(offlineSelected()){chooseOfflinePlayer(true,false);return;}
         startResume(preferred,null);
     }
     private boolean openForResume(String pkg){
@@ -827,7 +900,7 @@ public final class MainActivity extends Activity {
             else{
                 refreshMedia();toast("Opening player to restore its queue…");
                 // Arm only after a successful, user-initiated launch of the exact player.
-                if(!openForResume(pkg))launchShortcut(MUSIC);
+                if(!openForResume(pkg))openSelectedMusic();
             }
         });
         refreshMedia();if(resumeAttempt!=null)resumeAttempt.start(existing);

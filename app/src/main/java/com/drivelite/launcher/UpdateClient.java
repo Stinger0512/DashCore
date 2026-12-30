@@ -35,7 +35,7 @@ final class UpdateClient {
         for(int redirect=0;redirect<=5;redirect++){
             if(!allowed(url))throw new IOException("Unsafe download redirect");
             HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
-            c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestProperty("User-Agent","DriveLite-Android");c.setRequestProperty("Accept",accept);
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestProperty("User-Agent","RoadDeck-Android");c.setRequestProperty("Accept",accept);
             int code;
             try{code=c.getResponseCode();}catch(Exception e){c.disconnect();throw e;}
             if(code==200)return c;
@@ -53,15 +53,20 @@ final class UpdateClient {
             }
             JSONArray releases=new JSONArray(out.toString("UTF-8"));Release latest=null;
             for(int i=0;i<releases.length();i++){
-                JSONObject r=releases.optJSONObject(i);if(r==null||r.optBoolean("draft",true))continue;
+                JSONObject r=releases.optJSONObject(i);if(r==null||r.optBoolean("draft",true)||r.optBoolean("prerelease",false))continue;
                 String tag=r.optString("tag_name");if(!UpdatePolicy.validTag(tag)||!UpdatePolicy.newer(tag,installed))continue;
                 if(latest!=null&&!UpdatePolicy.newer(tag,latest.tag))continue;
                 JSONArray assets=r.optJSONArray("assets");if(assets==null)continue;
+                Release candidate=null;
                 for(int j=0;j<assets.length();j++){
                     JSONObject a=assets.optJSONObject(j);if(a==null||!"uploaded".equals(a.optString("state")))continue;
                     String name=a.optString("name"),url=a.optString("browser_download_url"),digest=a.optString("digest");long size=a.optLong("size",0);
-                    if(UpdatePolicy.trustedAsset(tag,name,url,size,digest)){latest=new Release(tag,name,url,size,digest);break;}
+                    if(UpdatePolicy.trustedAsset(tag,name,url,size,digest)){
+                        if(candidate==null||UpdatePolicy.assetName(tag).equals(name))candidate=new Release(tag,name,url,size,digest);
+                        if(UpdatePolicy.assetName(tag).equals(name))break;
+                    }
                 }
+                if(candidate!=null)latest=candidate;
             }
             return latest;
         } finally {c.disconnect();}

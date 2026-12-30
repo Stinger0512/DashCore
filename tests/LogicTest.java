@@ -74,7 +74,7 @@ public final class LogicTest {
         check(MediaPolicy.rank("oem.radio",MediaPolicy.METROLIST,"",false,false,false)<0,"ignore unrelated idle session");
         check(MediaPolicy.rank(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,false,false)>0,"prefer selected idle session");
         check(MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,"",true,false,true)>MediaPolicy.rank(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,false,true),"control actual playing app");
-        check(MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,true)>0,"last paused player available");
+        check(MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,true)<0,"unselected paused player cannot hijack resume");
         check(MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,false)<0,"ignore empty last-player session");
         check(MediaPolicy.rank(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,true,true)>MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,true),"buffering outranks idle");
         check(UpdatePolicy.newer("v0.3","0.2"),"v0.2 in-app updater sees v0.3");
@@ -93,6 +93,29 @@ public final class LogicTest {
         check(!MediaPolicy.handoffReady(false,false,true,true),"no invented queue");
         check(!MediaPolicy.handoffReady(true,true,false,true),"unsupported play");
         check(!MediaPolicy.handoffReady(true,true,true,false),"not paused/stopped");
+        check(DashboardLogic.carName(null).equals("TATA PUNCH"),"default car name");
+        check(DashboardLogic.carName("  Honda   City  ").equals("HONDA CITY"),"space trim and uppercase");
+        check(DashboardLogic.carName("  ").equals("TATA PUNCH"),"empty car name defaults");
+        check(DashboardLogic.carName("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789").length()==32,"header length limit");
+        check(DashboardLogic.carName("Swift\nDzire").equals("SWIFT DZIRE"),"single line header");
+        check(MediaPolicy.selectedPackage(false,"oem.music").equals(MediaPolicy.METROLIST),"online selected");
+        check(MediaPolicy.selectedPackage(true,"oem.music").equals("oem.music"),"offline selected");
+        check(MediaPolicy.selectedPackage(true,"").isEmpty(),"offline needs user choice");
+        check(MediaPolicy.selectedPackage(true,MediaPolicy.NEWPIPE).isEmpty(),"video not offline source");
+        check(MediaPolicy.likelyOfflineLabel("Music"),"OEM app candidate");
+        check(!MediaPolicy.likelyOfflineLabel("Chrome"),"unrelated app not suggested");
+        String updated="android.intent.action.MY_PACKAGE_REPLACED";
+        check(StartupPolicy.updateAllowed(updated,true,false,27,true,false),"legacy default home relaunch");
+        check(StartupPolicy.updateAllowed(updated,false,true,27,true,false),"legacy startup assist relaunch");
+        check(!StartupPolicy.updateAllowed(updated,false,false,27,true,false),"do not interrupt non-default users");
+        check(!StartupPolicy.updateAllowed(updated,true,true,29,true,false),"modern background launch restriction");
+        check(!StartupPolicy.updateAllowed(updated,true,true,27,false,false),"no wake");
+        check(!StartupPolicy.updateAllowed(updated,true,true,27,true,true),"no locked screen launch");
+        check(!StartupPolicy.updateAllowed(boot,true,true,27,true,false),"only own package replaced");
+        check(UpdatePolicy.newer("v0.5","0.4"),"v0.4 sees v0.5");
+        check(UpdatePolicy.trustedAsset("v0.5","RoadDeck-v0.5.apk",UpdatePolicy.REPO+"/releases/download/v0.5/RoadDeck-v0.5.apk",123456,digest),"canonical stable asset");
+        check(UpdatePolicy.trustedAsset("v0.5","DriveLite-v0.5-test.apk",UpdatePolicy.REPO+"/releases/download/v0.5/DriveLite-v0.5-test.apk",123456,digest),"legacy update compatibility alias");
+        check(!UpdatePolicy.trustedAsset("v0.5","RoadDeck-v0.4.apk",UpdatePolicy.REPO+"/releases/download/v0.5/RoadDeck-v0.4.apk",123456,digest),"reject wrong version");
         System.out.println("PASS: "+n+" dashboard logic assertions");
     }
 }

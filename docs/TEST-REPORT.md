@@ -1,26 +1,28 @@
-# RoadDeck v0.4 — test report
+# RoadDeck v0.5 – Verification report
 
-## Verified in the build environment
+## Completed in the build environment
 
-- Java 8 syntax parsing: 15 Android source files.
-- 80 JVM assertions, including legacy boot opt-in gates, queue-ready handoff policy, and v0.3 updater compatibility.
-- Manifest, version, Home/Launcher filters, permissions including scoped BOOT_COMPLETED, brand/header, exactly three quick controls, fullscreen, drawer, media callbacks, bounded handoff and updater source checks.
-- Android SDK 35 AAPT2 resource linking, Java compilation, D8 (min API 21), APK alignment and v1/v2 signature verification passed, including API 21–27.
-- Same signing certificate as v0.3: `76c8f3ce8f52551443e35955dac118677b698bbd2fa0dc9127bbb18ff38c8f5c`.
-- Package `com.drivelite.launcher`, label RoadDeck, version 0.4, code 4, minimum API 21, target API 34.
-- APK size: 139,765 bytes (136 KiB); SHA-256 `d4744df98a97f08be4e314c46cdabffb27849997685cc35476a9bfaa5c2b236f`.
-- Versioned and permanent download match byte-for-byte; historical checksums pass. No third-party dependencies, native libraries, bitmap assets in the APK, continuous boot watcher, automatic boot music or wake lock. Icon is an Android vector drawable.
+- 15 Android Java source files parsed.
+- 102 plain JVM assertions passed, covering existing weather/time/theme logic, car-name normalization, source selection, stale-player rejection, update-asset policy and legacy post-update/boot launch gates.
+- XML/manifest checks passed: default HOME and LAUNCHER filters, version 5, package name, three quick toggles, compact settings, permission boundaries, package-replaced receiver, native media handoff, stable release validation and identical MIT license in repository and APK assets.
+- AAPT2 link against Android SDK 35, Java compilation, D8 release DEX (min API 21), ZIP alignment and signing succeeded.
+- APK label RoadDeck, version name 0.5, version code 5, min SDK 21, target SDK 34; non-debuggable, with a compressed DEX, no native libraries or runtime dependencies.
+- APK v1 and v2 signatures valid, including verification for API 21–27. Certificate SHA-256 matches all previous releases: `76c8f3ce8f52551443e35955dac118677b698bbd2fa0dc9127bbb18ff38c8f5c`.
+- APK size: 70,197 bytes (68.55 KiB). SHA-256: `77492ea8994e80f48aeaa69ce14d912cc587cf14adc0688d58b966189f5643ff`.
+- Versioned APK, permanent download and old-version compatibility alias are byte-for-byte identical. Historical APK checksums passed.
+- Release APK is smaller than v0.4 (139,765 bytes), largely owing to release DEX conversion and compression; not a measure of runtime memory.
 
-## Hardware verification pending
+## Pending physical hardware verification
 
-Owner confirmed v0.3 runs on Tata Punch's AC8227L unit, but physical Home sometimes routes to the factory launcher after restart. On cold start, Metrolist's saved song is ready after opening its UI and requires Play. v0.4 responds to those observations, but the exact runtime API and OEM Home routing are unconfirmed. No physical device or emulator was used here.
+Owner has tested earlier RoadDeck versions on the Tata Punch head unit. No v0.5 Android emulator or physical stereo was attached to this build environment. Stable release classification is the requested distribution channel; it is not a claim of universal hardware validation.
 
-1. Park the vehicle. From v0.3 use Settings → Software update → Download & install, with Android's install confirmation. Retain settings; do not uninstall.
-2. Verify RoadDeck label/icon, TATA PUNCH above clock and only three quick toggles.
-3. Select RoadDeck at Settings → Default Home app. Verify Selected; open another app and press physical Home. Test short ACC sleep and long off/cold boot. If it fails, open RoadDeck manually and capture Device information (runtime API, resolved Home, uptime, last boot event).
-4. On API 21–28, optionally enable Startup assist and repeat a true boot. It does not wake a locked/sleeping screen, watch ACC events or override an OEM hard-coded Home button. Switch it off if undesired.
-5. Enable music-controls access, select Metrolist as Preferred Music Player and play a song. After restart, press Play once on RoadDeck. If no session exists, Metrolist should open; the short handoff waits for a title/queue and supported Play. If it doesn't play, note the player UI/state. No queue reconstruction or automatic boot music. Test Play/Pause/Next/Previous when session active, and verify Mute.
-6. Check software update, weather, screensaver/theme, More and existing app shortcuts. Measure RAM/CPU on hardware: source checks and APK size alone cannot establish memory use.
-7. If the OEM overrides default Home, retain the factory launcher, use its own Home preference if available, and report diagnostics before further changes.
+1. Park safely. Update from v0.4 through Settings → Software update and approve Android installer. Do not uninstall. Check app relaunch after update; if firmware blocks it, press Home. Verify Settings → Default Home app and Device information. On API 21–28, enable Startup assist if desired.
+2. Edit car name (e.g., HONDA CITY), restart and verify persistence, default reset and no overlap with three toggles.
+3. Open Settings → Screensaver; adjust delay, day/night brightness and preview. Verify preview returns to submenu and normal idle screensaver exits to Home. Normal launcher brightness should follow Android display setting.
+4. Long-press Music → Offline → select built-in Music app or another installed local player. Play a USB/local track. Return Home, test Play/Pause/Next/Previous. Restart stereo; tap Play once and check chosen player opens/resumes if its session supports it. Toggle back to Metrolist and repeat. No boot autoplay expected.
+5. Test optional music controls access and denied/revoked access.
+6. Confirm maps, videos, browser, Android Auto, More, weather, and system bars still work.
+7. Test physical Home after short ACC sleep and full boot; record actual API and Home result if factory launcher takes over.
+8. Test RAM using Android Running services/cached processes or `adb shell dumpsys meminfo com.drivelite.launcher`; report foreground PSS separately from cached. Target ~20 MB, no guaranteed maximum.
 
-Use the same-key signed GitHub APK for upgrades, not the independent CI debug build.
+GitHub CI builds an independent debug APK; only the same-key signed release APK supports updates from the existing installation.

@@ -1,4 +1,4 @@
-name: Android build and test release
+name: Android build and stable release
 
 on:
   push:
@@ -37,55 +37,68 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK signature
         run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk'
+      - name: Verify committed stable APK and signer
+        run: |
+          set -euo pipefail
+          version=$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*$/\1/p" app/build.gradle)
+          apk="downloads/RoadDeck-v$version.apk"
+          test -f "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > /tmp/roaddeck-signer.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 76c8f3ce8f52551443e35955dac118677b698bbd2fa0dc9127bbb18ff38c8f5c' /tmp/roaddeck-signer.txt
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c 4 "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > /tmp/roaddeck-badging.txt
+          grep -F "name='com.drivelite.launcher'" /tmp/roaddeck-badging.txt
+          grep -F "versionName='$version'" /tmp/roaddeck-badging.txt
+          if grep -q application-debuggable /tmp/roaddeck-badging.txt; then exit 1; fi
       - name: Upload CI APK (independent debug key)
         uses: actions/upload-artifact@v4
         with:
-          name: DriveLite-ci-debug
+          name: RoadDeck-ci-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
   publish-verified-release:
+    needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - name: Checkout previously verified test APK
+      - name: Checkout verified stable APK
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Verify checksum and publish matching signed test APK
+      - name: Verify exact release artifacts and publish stable release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           version=$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*$/\1/p" app/build.gradle)
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
             echo "Invalid versionName"; exit 1
           fi
           tag="v$version"
-          apk="downloads/DriveLite-$tag-test.apk"
-          if [ ! -f "$apk" ]; then
-            echo "No same-key signed APK committed for $tag; CI artifact only."
-            exit 0
-          fi
-          expected=$(awk -v p="$apk" '$2==p {print $1}' downloads/SHA256SUMS)
-          if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "Missing checksum for signed APK"; exit 1
-          fi
-          printf '%s  %s\n' "$expected" "$apk" | sha256sum -c -
-          # The permanent direct-download URL must always point to this exact signed build.
-          if ! cmp -s "$apk" downloads/DriveLite-latest.apk; then
-            echo "Update downloads/DriveLite-latest.apk with the same signed APK before publishing $tag."; exit 1
-          fi
+          apk="downloads/RoadDeck-$tag.apk"
+          legacy="downloads/DriveLite-$tag-test.apk"
+          for path in "$apk" "$legacy"; do
+            expected=$(awk -v p="$path" '$2==p {print $1}' downloads/SHA256SUMS)
+            if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "Missing checksum for $path"; exit 1
+            fi
+            printf '%s  %s\n' "$expected" "$path" | sha256sum -c -
+          done
+          cmp "$apk" "$legacy"
+          cmp "$apk" downloads/DriveLite-latest.apk
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "The test release already exists."
+            echo "Release already exists; existing assets are not overwritten."
           else
-            gh release create "$tag" "$apk" \
+            gh release create "$tag" "$apk#RoadDeck stable APK" "$legacy#Identical compatibility APK for older in-app updaters" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "RoadDeck $tag - Test Build" \
-              --prerelease \
-              --notes "Same-key signed RoadDeck (formerly DriveLite) test APK, minimum API 21. Install over the prior signed release without uninstalling. v0.4 adds a new icon and Tata Punch header, default Home setup, optional old-Android boot assist and diagnostics, and a bounded Metrolist queue handoff on explicit Play. APK compilation, signing and integrity verified; physical testing pending. CI artifacts use independent debug keys."
+              --title "RoadDeck $tag — Stable" \
+              --latest \
+              --notes-file docs/RELEASE-NOTES.md
           fi
+

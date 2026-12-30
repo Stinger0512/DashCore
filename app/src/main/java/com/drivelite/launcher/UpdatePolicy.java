@@ -20,9 +20,10 @@ final class UpdatePolicy {
         return false;
     }
     static boolean validTag(String s){return s!=null&&s.startsWith("v")&&validVersion(s);}
-    static String assetName(String tag){return validTag(tag)?"DriveLite-"+tag+"-test.apk":"";}
+    static String assetName(String tag){return validTag(tag)?"RoadDeck-"+tag+".apk":"";}
+    static String legacyAssetName(String tag){return validTag(tag)?"DriveLite-"+tag+"-test.apk":"";}
     static boolean trustedAsset(String tag,String name,String url,long size,String digest){
-        return validTag(tag)&&assetName(tag).equals(name)&&
+        return validTag(tag)&&(assetName(tag).equals(name)||legacyAssetName(tag).equals(name))&&
             (REPO+"/releases/download/"+tag+"/"+name).equals(url)&&
             size>0&&size<=MAX_APK&&digest!=null&&digest.matches("sha256:[0-9a-fA-F]{64}");
     }

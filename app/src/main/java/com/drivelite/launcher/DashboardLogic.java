@@ -7,6 +7,12 @@ import java.util.Locale;
 
 /** Pure logic: no Android dependencies. Tests can be run with a regular JDK. */
 final class DashboardLogic {
+    static final String DEFAULT_CAR = "TATA PUNCH";
+    static String carName(String input) {
+        String value=input==null?"":input.replaceAll("[\\p{Cntrl}\\s]+"," ").trim().toUpperCase(Locale.ROOT);
+        if(value.isEmpty())return DEFAULT_CAR;
+        return value.codePointCount(0,value.length())>32?value.substring(0,value.offsetByCodePoints(0,32)):value;
+    }
     static final long WEATHER_INTERVAL = 30 * 60 * 1000L;
     static final long STALE_AFTER = 90 * 60 * 1000L;
     static boolean night(String mode, Date now, long sunrise, long sunset) {

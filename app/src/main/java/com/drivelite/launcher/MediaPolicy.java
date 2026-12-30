@@ -11,6 +11,16 @@ final class MediaPolicy {
         return ("music".equals(key) && NEWPIPE.equals(pkg)) ||
                 ("video".equals(key) && METROLIST.equals(pkg));
     }
+    static boolean isOfflineChoice(String pkg) {
+        return pkg!=null&&!pkg.isEmpty()&&!METROLIST.equals(pkg)&&!NEWPIPE.equals(pkg);
+    }
+    static String selectedPackage(boolean offline,String pkg) {
+        return offline?(isOfflineChoice(pkg)?pkg:""):METROLIST;
+    }
+    static boolean likelyOfflineLabel(String label) {
+        String n=label==null?"":label.toLowerCase(java.util.Locale.ROOT);
+        return n.equals("music")||n.contains("music player")||n.contains("audio player")||n.equals("vlc")||n.equals("poweramp")||n.equals("musicolet")||n.equals("audioplayer")||n.equals("local music")||n.equals("offline music");
+    }
     static boolean handoffReady(boolean title, boolean queue, boolean playAction, boolean pausedOrStopped) {
         return (title || queue) && playAction && pausedOrStopped;
     }
@@ -19,7 +29,7 @@ final class MediaPolicy {
         if (playing) return 100;
         if (starting) return 90;
         if (pkg.equals(preferred)) return 60;
-        if (hasSong && pkg.equals(last)) return 40;
+        // A previously paused, different source must not steal the selected player.
         return -1;
     }
 }

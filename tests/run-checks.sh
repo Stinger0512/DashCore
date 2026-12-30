@@ -36,8 +36,8 @@ filters=[{c.attrib[ns+"name"] for c in f.findall("category")} for f in a.findall
 assert any("android.intent.category.HOME" in cats and "android.intent.category.DEFAULT" in cats for cats in filters)
 assert any("android.intent.category.LAUNCHER" in cats for cats in filters)
 assert "minSdk 21" in Path("app/build.gradle").read_text()
-assert "versionName '0.4'" in Path("app/build.gradle").read_text()
-assert "versionCode 4" in Path("app/build.gradle").read_text()
+assert "versionName '0.5'" in Path("app/build.gradle").read_text()
+assert "versionCode 5" in Path("app/build.gradle").read_text()
 main=Path("app/src/main/java/com/drivelite/launcher/MainActivity.java").read_text()
 assert "showPanel(" not in main and "refreshNotifications(" not in main
 assert "SYSTEM_UI_FLAG_IMMERSIVE_STICKY" in main and "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in main
@@ -53,14 +53,24 @@ assert "dispatchMediaKeyEvent" not in resume
 assert "android.permission.RECEIVE_BOOT_COMPLETED" in perms
 receiver=manifest.find("application/receiver")
 assert receiver.attrib[ns+"name"]==".StartupReceiver" and receiver.attrib[ns+"exported"]=="false"
-assert [a.attrib[ns+"name"] for a in receiver.findall("intent-filter/action")]==["android.intent.action.BOOT_COMPLETED"]
+assert {a.attrib[ns+"name"] for a in receiver.findall("intent-filter/action")}=={"android.intent.action.BOOT_COMPLETED","android.intent.action.MY_PACKAGE_REPLACED"}
 assert manifest.find("application").attrib[ns+"label"]=="RoadDeck"
-assert 'label("TATA PUNCH"' in main
+assert 'label(carName()' in main and "DashboardLogic.carName" in main
 header=main[main.index("LinearLayout header=row();"):main.index("root.addView(header")]
 assert header.count("iconButton(")==3
 assert 'HomeSetup.request(this,HOME_ROLE_REQUEST)' in main
 handoff=Path("app/src/main/java/com/drivelite/launcher/MediaHandoff.java").read_text()
 assert '12000' in handoff and 'pkg.equals(c.getPackageName())' in handoff and 'if (stopped || sent' in handoff
 assert 'dispatchMediaKeyEvent' not in handoff and 'ACTION_SCREEN_ON' not in main
-print(f"PASS: {len(files)} XML files, HOME/LAUNCHER, permissions, fullscreen, drawer, media listeners, scoped resume and updater checks")
+settings=main[main.index("private void showSettings("):main.index("private String installedVersion(")]
+assert settings.count('"Screensaver"')==1 and settings.count('"Brightness"')==1
+assert "Settings.ACTION_DISPLAY_SETTINGS" in settings and "Launcher brightness" not in settings
+assert "App shortcuts" not in settings and "RAM diagnostics" not in settings
+assert "chooseMusicPlayer(true)" in main and "chooseOfflinePlayer" in main and "offlineSelected" in main
+assert "showSaverSettings()" in main and "saverPreview" in main and '.remove("brightness")' in main
+client=Path("app/src/main/java/com/drivelite/launcher/UpdateClient.java").read_text()
+assert 'optBoolean("prerelease",false)' in client and "UpdatePolicy.assetName(tag)" in client
+assert Path("LICENSE").read_bytes()==Path("app/src/main/assets/LICENSE.txt").read_bytes()
+assert "Copyright (c) 2026 Shivansh Singh" in Path("LICENSE").read_text()
+print(f"PASS: {len(files)} XML files; HOME/LAUNCHER, permission, compact settings, branding, media, relaunch, stable update and license checks")
 PY
