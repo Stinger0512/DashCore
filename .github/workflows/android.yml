@@ -75,6 +75,10 @@ jobs:
             echo "Missing checksum for signed APK"; exit 1
           fi
           printf '%s  %s\n' "$expected" "$apk" | sha256sum -c -
+          # The permanent direct-download URL must always point to this exact signed build.
+          if ! cmp -s "$apk" downloads/DriveLite-latest.apk; then
+            echo "Update downloads/DriveLite-latest.apk with the same signed APK before publishing $tag."; exit 1
+          fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "The test release already exists."
           else

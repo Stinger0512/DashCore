@@ -1,15 +1,44 @@
 # DriveLite v0.2 — Android car launcher
 
 An original, lightweight landscape launcher for the AC8227L / 8227L_demo family.
-This repository contains the Android Studio project and the compiled, signed v0.2 test APK. Actual runtime compatibility with the AC8227L has not yet been confirmed.
+This repository contains the Android Studio project and the compiled, signed v0.2 test APK. The initial v0.1 test ran successfully on the owner's stereo; on-device validation of v0.2 is pending.
 
-## Download the test APK
+## Download DriveLite
 
-**[Download DriveLite v0.2 APK](https://github.com/Stinger0512/DriveLite/releases/download/v0.2/DriveLite-v0.2-test.apk)**
+**[⬇ Download latest APK](https://github.com/Stinger0512/DriveLite/raw/refs/heads/main/downloads/DriveLite-latest.apk)** — currently **v0.2**, approximately **113 KiB**
 
-Size: approximately 113 KiB. Minimum Android API 21; no architecture-specific native libraries. This is a debug-signed test build, not a stable release. Install while parked and open as a normal app before choosing it as your default Home launcher.
+[Versioned v0.2 APK](https://github.com/Stinger0512/DriveLite/releases/download/v0.2/DriveLite-v0.2-test.apk) · [All releases](https://github.com/Stinger0512/DriveLite/releases) · [SHA-256 checksums](downloads/SHA256SUMS) · [Test report](docs/TEST-REPORT.md)
 
-[SHA-256 checksum](downloads/SHA256SUMS) · [Test report](docs/TEST-REPORT.md)
+Minimum Android API 21; no architecture-specific native libraries. This is a debug-signed test build, not a stable release. Install while parked and open as a normal app before choosing it as your default Home launcher. If upgrading from v0.1, install over the existing app without uninstalling.
+
+The permanent latest-APK URL points to the same signed binary as the current versioned test APK. GitHub **Releases**, rather than the dependency-oriented Packages registry, hosts the installable Android builds. Releases are marked as test pre-releases until hardware validation is complete.
+
+## Interface preview
+
+Illustrations based on the v0.2 native layout, color palette and sample clock/weather values. These are **not** screenshots captured from an emulator or physical stereo. The Android system bars and actual display scaling depend on the device.
+
+### Night dashboard
+
+![DriveLite v0.2 dark dashboard preview](docs/previews/home-dark.png)
+
+### Day dashboard
+
+![DriveLite v0.2 light dashboard preview](docs/previews/home-light.png)
+
+### Screensaver — day and night
+
+| Day · 45% default brightness | Night · 12% default brightness |
+| --- | --- |
+| ![Day screensaver](docs/previews/screensaver-day.png) | ![Night screensaver](docs/previews/screensaver-night.png) |
+
+The brightness values describe the app's window brightness setting; actual screen luminance depends on the head unit. These previews do not add any images or resources to the APK.
+
+### What's new in v0.2
+
+- Top-right Wi-Fi, Bluetooth and location controls.
+- Native Android notification shade instead of the launcher's custom panel.
+- Separate daytime and nighttime screensaver brightness.
+- Manual GitHub software update with package/signature verification.
 
 ## Hardware / build configuration
 
@@ -70,7 +99,7 @@ The custom notification panel was removed in v0.2. Android's own status and navi
 
 ## Software updates
 
-Install this v0.2 APK over v0.1 (same package and signing key; version code increased). In Settings → Software update, check GitHub Releases on demand. The updater accepts a newer matching DriveLite test release asset only, verifies HTTPS URL, asset SHA-256 and size, Android package name, version code and the installed app's signing certificate before passing the APK to Android's installer. Android may require allowing installation from DriveLite; user approval remains necessary. No periodic update service or automatic silent installs. Android 5–7 may use the global unknown-sources setting. Use the release page if the OEM installer does not accept the content URI. The same signing key is required for future releases; GitHub CI artifacts have independent debug keys.
+Install this v0.2 APK over v0.1 (same package and signing key; version code increased). In Settings → Software update, check GitHub Releases on demand. The updater accepts a newer matching DriveLite test release asset only, verifies HTTPS URL, asset SHA-256 and size, Android package name, version code and the installed app's signing certificate before passing the APK to Android's installer. Android may require allowing installation from DriveLite; user approval remains necessary. No periodic update service or automatic silent installs. Android 5–7 may use the global unknown-sources setting. Use the release page if the OEM installer does not accept the content URI. The same signing key is required for future releases; GitHub CI artifacts have independent debug keys. For each new signed test release, update the versioned APK and its checksum, copy the identical binary to `downloads/DriveLite-latest.apk`, and update the README's current-version label. The release workflow checks that the permanent download is byte-for-byte identical before publishing.
 
 ## Weather and clock
 
@@ -108,7 +137,7 @@ Android SDK compilation, resource linking, DEX conversion, APK signing, alignmen
 - Verify no clipping on the actual landscape screen; check day and night theme. Swipe down from the system status bar; test the three quick controls.
 - Set city, verify weather online, disconnect internet and check cached display.
 - Launch each external shortcut; confirm correct package; remap if necessary.
-- Enable or deny notification access; test media controls with both players, media mute/unmute and panel volume; check if OEM radio volume differs.
+- Enable or deny notification access; test media controls with both players and media mute/unmute; check if OEM radio volume differs.
 - Insert/remove pendrive; verify More / file manager, read-only browse.
 - Open Settings, test default Home selection and factory launcher restore.
 - Wait 2 min on Home; verify saver, dim brightness, touch to wake; verify saver doesn't appear in navigation app.
