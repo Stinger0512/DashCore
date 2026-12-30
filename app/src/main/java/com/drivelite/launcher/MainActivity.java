@@ -31,7 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * DriveLite: landscape-first home activity, Android platform widgets only.
+ * RoadDeck: landscape-first home activity, Android platform widgets only.
  * Nothing is installed as a system app. No root, OEM MCU commands or background GPS.
  */
 public final class MainActivity extends Activity {
@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
     private static final int LOCATION_REQUEST=702;
     private static final int BLUETOOTH_REQUEST=704;
     private static final int INSTALL_PERMISSION_REQUEST=705;
+    private static final int HOME_ROLE_REQUEST=706;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService weatherWorker=Executors.newSingleThreadExecutor();
     private final ExecutorService appWorker=Executors.newSingleThreadExecutor();
@@ -114,6 +115,7 @@ public final class MainActivity extends Activity {
         super.onResume();active=true;immersive();
         if(page.equals("saver"))showHome();else render(page);
         ui.removeCallbacks(tick);ui.post(tick);resetIdle();
+        ui.postDelayed(this::offerHomeSetup, 650);
     }
     @Override protected void onPause(){
         active=false;ui.removeCallbacks(tick);ui.removeCallbacks(saver);stopLocation();
@@ -128,7 +130,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
-        if(focus){immersive();refreshToggles();resetIdle();}
+        if(focus){immersive();refreshToggles();resetIdle();ui.postDelayed(this::offerHomeSetup,650);}
         else ui.removeCallbacks(saver);
     }
     @Override public void onBackPressed(){
@@ -136,10 +138,33 @@ public final class MainActivity extends Activity {
         else if(!page.equals("home"))showHome();
         else if(!isCurrentHome()){super.onBackPressed();}
     }
-    private boolean isCurrentHome(){
-        Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-        ResolveInfo r=getPackageManager().resolveActivity(i,PackageManager.MATCH_DEFAULT_ONLY);
-        return r!=null&&r.activityInfo!=null&&getPackageName().equals(r.activityInfo.packageName);
+    private boolean isCurrentHome(){return HomeSetup.isDefault(this);}
+    private void offerHomeSetup(){
+        if(!active||destroyed||!page.equals("home")||!hasWindowFocus()||isCurrentHome()
+                ||prefs.getBoolean("homeSetupOfferedV4",false))return;
+        prefs.edit().putBoolean("homeSetupOfferedV4",true).apply();
+        new AlertDialog.Builder(this).setTitle("Make RoadDeck your Home")
+            .setMessage("Choose RoadDeck as the default Home app so the Home button returns here. Some car stereos may override this selection after a restart.")
+            .setPositiveButton("Choose Home",(d,i)->requestHome()).setNegativeButton("Later",null).show();
+    }
+    private void requestHome(){
+        if(!HomeSetup.request(this,HOME_ROLE_REQUEST))toast("Home settings unavailable on this firmware");
+    }
+    private String homeStatus(){
+        if(isCurrentHome())return "Selected · tap to change";
+        String pkg=HomeSetup.resolvedPackage(this);
+        return "Not selected"+(pkg.isEmpty()?"":" · "+appLabel(pkg))+" · tap to set";
+    }
+    private void bootAssistSettings(){
+        if(Build.VERSION.SDK_INT>=29){
+            new AlertDialog.Builder(this).setTitle("Startup assistance")
+                .setMessage("This Android version restricts background launches. Choose RoadDeck as default Home instead.")
+                .setPositiveButton("Choose Home",(d,i)->requestHome()).setNegativeButton("Close",null).show();return;
+        }
+        choice("Startup assist · full boot only",new String[]{"Off","On · attempt once after full boot"},
+            new String[]{"off","on"},prefs.getBoolean("bootAssist",false)?"on":"off",s->{
+                prefs.edit().putBoolean("bootAssist",s.equals("on")).apply();showSettings();
+            });
     }
     /** Native transient system bars; no replacement shade, root or global system changes. */
     private boolean fullscreen(){return page.equals("saver")||prefs==null||prefs.getBoolean("fullscreen",true);}
@@ -278,7 +303,9 @@ public final class MainActivity extends Activity {
     }
     private void showHome(){
         resetPage("home");
-        LinearLayout header=row();stretch(header);
+        LinearLayout header=row();
+        TextView badge=label("TATA PUNCH",17,accent,true);badge.setLetterSpacing(.13f);
+        badge.setPadding(px(10),0,0,0);header.addView(badge,new LinearLayout.LayoutParams(-2,-2));stretch(header);
         LinearLayout wifi=iconButton("wifi","Wi-Fi",secondary,this::toggleWifi);
         LinearLayout bt=iconButton("bluetooth","Bluetooth",secondary,this::toggleBluetooth);
         LinearLayout loc=iconButton("location","Location settings",secondary,()->settingsIntent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
@@ -414,13 +441,14 @@ public final class MainActivity extends Activity {
         updateDetail=item(list,"download","Software update",updateDescription(),this::softwareUpdate,null);
         item(list,"sun","Launcher brightness",prefs.getInt("brightness",-1)<0?"System default":prefs.getInt("brightness",-1)+"%",()->brightnessChoice("Launcher brightness","brightness",prefs.getInt("brightness",-1),false),null);
         item(list,"sun","Use system brightness","Reset launcher-only brightness override",()->{prefs.edit().putInt("brightness",-1).apply();brightness(false);toast("Using system brightness");},null);
-        item(list,"apps","Default Home app","Choose DriveLite after testing",()->settingsIntent(Settings.ACTION_HOME_SETTINGS),null);
+        item(list,"apps","Default Home app",homeStatus(),this::requestHome,null);
+        item(list,"apps","Startup assist",Build.VERSION.SDK_INT>=29?"Use default Home · OS restriction":prefs.getBoolean("bootAssist",false)?"On · one attempt after full boot":"Off · optional full-boot fallback",this::bootAssistSettings,null);
         item(list,"settings","Android settings","Wi-Fi, Bluetooth, sound, apps and system controls",()->settingsIntent(Settings.ACTION_SETTINGS),null);
         item(list,"settings","Device information","Android "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL, this::deviceInfo,null);
     }
     private String installedVersion(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(Exception e){return "0.3";}
+        catch(Exception e){return "0.4";}
     }
     private boolean canInstallUpdates(){
         try{return Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls();}
@@ -460,15 +488,15 @@ public final class MainActivity extends Activity {
                 if(destroyed)return;updateBusy=false;dismissUpdateProgress();availableUpdate=release;
                 updateUi(release==null?"Up to date":"Version "+release.version()+" available");
                 if(!showUpdateResult())return;
-                if(release==null)new AlertDialog.Builder(this).setTitle("DriveLite is up to date").setMessage("Installed version "+current).setPositiveButton("OK",null).show();
+                if(release==null)new AlertDialog.Builder(this).setTitle("RoadDeck is up to date").setMessage("Installed version "+current).setPositiveButton("OK",null).show();
                 else offerDownload(release);
             });}catch(Exception ex){ui.post(()->{if(destroyed)return;updateBusy=false;dismissUpdateProgress();updateUi("Could not check for updates");if(showUpdateResult())updateError("Check internet connection and try again.");});}
         });
     }
     private void offerDownload(UpdateClient.Release release){
         if(!active||destroyed)return;
-        new AlertDialog.Builder(this).setTitle("DriveLite "+release.version()+" available")
-            .setMessage("Installed: "+installedVersion()+"\nNew version: "+release.version()+"\nDownload: "+String.format(Locale.US,"%.0f KB",release.size/1024f)+"\n\nDownload from the official DriveLite GitHub release. Android will ask for installation confirmation.")
+        new AlertDialog.Builder(this).setTitle("RoadDeck "+release.version()+" available")
+            .setMessage("Installed: "+installedVersion()+"\nNew version: "+release.version()+"\nDownload: "+String.format(Locale.US,"%.0f KB",release.size/1024f)+"\n\nDownload from the official RoadDeck GitHub release. Android will ask for installation confirmation.")
             .setPositiveButton("Download & install",(d,w)->downloadUpdate(release))
             .setNeutralButton("Release page",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse(UpdatePolicy.REPO+"/releases/tag/"+release.tag))))
             .setNegativeButton("Later",(d,w)->{availableUpdate=null;}).show();
@@ -493,7 +521,7 @@ public final class MainActivity extends Activity {
         if(pendingUpdate==null||!pendingUpdate.isFile()||destroyed||!active)return;
         if(!canInstallUpdates()){
             new AlertDialog.Builder(this).setTitle("Allow app updates")
-                .setMessage("Android requires permission for DriveLite to install its verified update. Enable Allow from this source, then return. You can turn this permission off again after the update.")
+                .setMessage("Android requires permission for RoadDeck to install its verified update. Enable Allow from this source, then return. You can turn this permission off again after the update.")
                 .setNegativeButton("Later",null).setPositiveButton("Open permission settings",(d,w)->{
                     try{awaitingInstallPermission=true;startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),INSTALL_PERMISSION_REQUEST);}
                     catch(RuntimeException ex){awaitingInstallPermission=false;updateError("Installer permission settings are unavailable on this firmware.");}
@@ -505,10 +533,10 @@ public final class MainActivity extends Activity {
         if(!canInstallUpdates()){offerInstall();return;}
         Uri uri=UpdateFileProvider.URI;
         Intent installer=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,UpdateClient.MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        installer.setClipData(ClipData.newRawUri("DriveLite update",uri));
+        installer.setClipData(ClipData.newRawUri("RoadDeck update",uri));
         if(!open(installer)){
             Intent fallback=new Intent(Intent.ACTION_INSTALL_PACKAGE,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            fallback.setClipData(ClipData.newRawUri("DriveLite update",uri));
+            fallback.setClipData(ClipData.newRawUri("RoadDeck update",uri));
             if(!open(fallback)){updateError("Android package installer is unavailable. Download the release in your browser instead.");return;}
         }
         // Keep the cache APK until the installer has finished reading it.
@@ -524,7 +552,11 @@ public final class MainActivity extends Activity {
         android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();
         ((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mem);
         String message="Model: "+Build.MODEL+"\nAndroid release: "+Build.VERSION.RELEASE+"\nAPI: "+Build.VERSION.SDK_INT+"\nABI: "+Arrays.toString(Build.SUPPORTED_ABIS)+"\nKernel: "+System.getProperty("os.version")+"\nDisplay: "+m.widthPixels+" × "+m.heightPixels+"\nReported total RAM: "+(mem.totalMem/1048576)+" MB\nAvailable: "+(mem.availMem/1048576)+" MB\n\nFirmware fields can be modified by vendors.";
-        new AlertDialog.Builder(this).setTitle("DriveLite diagnostics").setMessage(message).setPositiveButton("OK",null).show();
+        long boot=prefs.getLong("lastBootTime",0);
+        message+="\n\nDefault Home: "+(isCurrentHome()?"RoadDeck":HomeSetup.resolvedPackage(this))+
+            "\nUptime: "+(SystemClock.elapsedRealtime()/60000)+" min"+
+            "\nLast boot event: "+(boot==0?"Not observed":new Date(boot)+" · "+prefs.getString("lastBootResult",""));
+        new AlertDialog.Builder(this).setTitle("RoadDeck diagnostics").setMessage(message).setPositiveButton("OK",null).show();
     }
     private String themeLabel(){String t=prefs.getString("theme","auto");return t.equals("day")?"Light":t.equals("night")?"Dark":"Automatic · sunset / sunrise";}
     private interface StringChange{void changed(String value);}
@@ -650,6 +682,7 @@ public final class MainActivity extends Activity {
     private void notificationPermission(){settingsIntent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==HOME_ROLE_REQUEST){toast(isCurrentHome()?"RoadDeck is default Home":"Home selection unchanged");return;}
         if(request==INSTALL_PERMISSION_REQUEST){
             awaitingInstallPermission=false;
             if(pendingUpdate!=null&&canInstallUpdates())launchUpdateInstaller();
@@ -754,6 +787,7 @@ public final class MainActivity extends Activity {
     }
     private void transport(String action){
         if(resumeAttempt!=null){toast("Starting music player…");return;}
+        if(MediaAccess.instance!=null)MediaAccess.instance.cancelHandoff();
         ensureMediaListening();
         controller=selectMedia();
         if(controller!=null)try{
@@ -771,7 +805,18 @@ public final class MainActivity extends Activity {
         if(MediaAccess.instance==null){new AlertDialog.Builder(this).setTitle("Music controls").setMessage("Enable optional notification access for playback controls and song details.")
             .setPositiveButton("Enable",(d,i)->notificationPermission()).setNeutralButton("Open music",(d,i)->openPreferredPlayer(preferredMusicPackage())).setNegativeButton("Cancel",null).show();return;}
         if(!action.equals("toggle")){toast("Press Play to start the music player");return;}
-        startResume(preferredMusicPackage(),null);
+        String preferred=preferredMusicPackage();
+        // Metrolist restores its saved queue after its UI starts on this head unit.
+        // For a cold session, skip the lengthy failed background attempt and use a single tap.
+        if(MediaPolicy.METROLIST.equals(preferred) && openForResume(preferred))return;
+        startResume(preferred,null);
+    }
+    private boolean openForResume(String pkg){
+        if(!launchPackage(pkg))return false;
+        MediaAccess access=MediaAccess.instance;
+        if(access!=null)access.requestHandoff(pkg);
+        toast("Opening "+appLabel(pkg)+" to resume playback…");
+        return true;
     }
     private void startResume(String pkg,MediaController existing){
         resumePackage=pkg;
@@ -779,7 +824,11 @@ public final class MainActivity extends Activity {
             resumeAttempt=null;resumePackage="";
             if(!active||destroyed||!page.equals("home"))return;
             if(started){mediaFeedback="";refreshMedia();}
-            else{refreshMedia();toast("Resume unavailable · opening player");openPreferredPlayer(pkg);}
+            else{
+                refreshMedia();toast("Opening player to restore its queue…");
+                // Arm only after a successful, user-initiated launch of the exact player.
+                if(!openForResume(pkg))launchShortcut(MUSIC);
+            }
         });
         refreshMedia();if(resumeAttempt!=null)resumeAttempt.start(existing);
         reconcileSoon();

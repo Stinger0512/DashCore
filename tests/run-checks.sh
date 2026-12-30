@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 if command -v javac >/dev/null; then J=(javac); else J=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 "${J[@]}" -d "$tmp" tests/SourceCheck.java
 java -cp "$tmp" SourceCheck app/src/main/java
-"${J[@]}" -source 8 -target 8 -Xlint:-options -d "$tmp" app/src/main/java/com/drivelite/launcher/DashboardLogic.java app/src/main/java/com/drivelite/launcher/UpdatePolicy.java app/src/main/java/com/drivelite/launcher/MediaPolicy.java tests/LogicTest.java
+"${J[@]}" -source 8 -target 8 -Xlint:-options -d "$tmp" app/src/main/java/com/drivelite/launcher/DashboardLogic.java app/src/main/java/com/drivelite/launcher/UpdatePolicy.java app/src/main/java/com/drivelite/launcher/MediaPolicy.java app/src/main/java/com/drivelite/launcher/StartupPolicy.java tests/LogicTest.java
 java -cp "$tmp" com.drivelite.launcher.LogicTest
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
@@ -36,8 +36,8 @@ filters=[{c.attrib[ns+"name"] for c in f.findall("category")} for f in a.findall
 assert any("android.intent.category.HOME" in cats and "android.intent.category.DEFAULT" in cats for cats in filters)
 assert any("android.intent.category.LAUNCHER" in cats for cats in filters)
 assert "minSdk 21" in Path("app/build.gradle").read_text()
-assert "versionName '0.3'" in Path("app/build.gradle").read_text()
-assert "versionCode 3" in Path("app/build.gradle").read_text()
+assert "versionName '0.4'" in Path("app/build.gradle").read_text()
+assert "versionCode 4" in Path("app/build.gradle").read_text()
 main=Path("app/src/main/java/com/drivelite/launcher/MainActivity.java").read_text()
 assert "showPanel(" not in main and "refreshNotifications(" not in main
 assert "SYSTEM_UI_FLAG_IMMERSIVE_STICKY" in main and "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in main
@@ -49,6 +49,18 @@ monitor=Path("app/src/main/java/com/drivelite/launcher/MediaMonitor.java").read_
 assert "onMetadataChanged" in monitor and "onPlaybackStateChanged" in monitor and "removeOnActiveSessionsChangedListener" in monitor
 resume=Path("app/src/main/java/com/drivelite/launcher/MediaResume.java").read_text()
 assert "setPackage(pkg)" in resume and "setComponent(" in resume and "KEYCODE_MEDIA_PLAY" in resume
-assert "dispatchMediaKeyEvent" not in resume and "RECEIVE_BOOT_COMPLETED" not in perms
+assert "dispatchMediaKeyEvent" not in resume
+assert "android.permission.RECEIVE_BOOT_COMPLETED" in perms
+receiver=manifest.find("application/receiver")
+assert receiver.attrib[ns+"name"]==".StartupReceiver" and receiver.attrib[ns+"exported"]=="false"
+assert [a.attrib[ns+"name"] for a in receiver.findall("intent-filter/action")]==["android.intent.action.BOOT_COMPLETED"]
+assert manifest.find("application").attrib[ns+"label"]=="RoadDeck"
+assert 'label("TATA PUNCH"' in main
+header=main[main.index("LinearLayout header=row();"):main.index("root.addView(header")]
+assert header.count("iconButton(")==3
+assert 'HomeSetup.request(this,HOME_ROLE_REQUEST)' in main
+handoff=Path("app/src/main/java/com/drivelite/launcher/MediaHandoff.java").read_text()
+assert '12000' in handoff and 'pkg.equals(c.getPackageName())' in handoff and 'if (stopped || sent' in handoff
+assert 'dispatchMediaKeyEvent' not in handoff and 'ACTION_SCREEN_ON' not in main
 print(f"PASS: {len(files)} XML files, HOME/LAUNCHER, permissions, fullscreen, drawer, media listeners, scoped resume and updater checks")
 PY

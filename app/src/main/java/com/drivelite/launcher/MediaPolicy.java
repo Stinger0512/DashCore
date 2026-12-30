@@ -11,6 +11,9 @@ final class MediaPolicy {
         return ("music".equals(key) && NEWPIPE.equals(pkg)) ||
                 ("video".equals(key) && METROLIST.equals(pkg));
     }
+    static boolean handoffReady(boolean title, boolean queue, boolean playAction, boolean pausedOrStopped) {
+        return (title || queue) && playAction && pausedOrStopped;
+    }
     /** A playing app wins; idle unrelated sessions must never steal the preferred Play button. */
     static int rank(String pkg, String preferred, String last, boolean playing, boolean starting, boolean hasSong) {
         if (playing) return 100;

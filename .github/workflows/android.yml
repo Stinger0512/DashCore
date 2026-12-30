@@ -85,7 +85,7 @@ jobs:
             gh release create "$tag" "$apk" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "DriveLite $tag - Test Build" \
+              --title "RoadDeck $tag - Test Build" \
               --prerelease \
-              --notes "Same-key signed DriveLite test APK, minimum API 21. Install over the prior signed release. v0.3 adds auto-hide system bars, a cleaner More grid, Music=Metrolist, Videos=NewPipe, preferred-player cold-resume attempts, native media callbacks, and visible update checking/download progress. APK compilation, signing and integrity verified; physical testing pending. CI artifacts use independent debug keys."
+              --notes "Same-key signed RoadDeck (formerly DriveLite) test APK, minimum API 21. Install over the prior signed release without uninstalling. v0.4 adds a new icon and Tata Punch header, default Home setup, optional old-Android boot assist and diagnostics, and a bounded Metrolist queue handoff on explicit Play. APK compilation, signing and integrity verified; physical testing pending. CI artifacts use independent debug keys."
           fi

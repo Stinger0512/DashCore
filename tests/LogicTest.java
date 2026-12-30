@@ -79,6 +79,20 @@ public final class LogicTest {
         check(MediaPolicy.rank(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,true,true)>MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,true),"buffering outranks idle");
         check(UpdatePolicy.newer("v0.3","0.2"),"v0.2 in-app updater sees v0.3");
         check(UpdatePolicy.trustedAsset("v0.3","DriveLite-v0.3-test.apk",UpdatePolicy.REPO+"/releases/download/v0.3/DriveLite-v0.3-test.apk",123456,digest),"v0.3 release matches updater policy");
+        check(UpdatePolicy.newer("v0.4","0.3"),"v0.3 sees v0.4");
+        check(UpdatePolicy.trustedAsset("v0.4","DriveLite-v0.4-test.apk",UpdatePolicy.REPO+"/releases/download/v0.4/DriveLite-v0.4-test.apk",123456,digest),"v0.4 asset compatibility");
+        String boot="android.intent.action.BOOT_COMPLETED";
+        check(StartupPolicy.allowed(boot,true,27,true,false),"legacy opted-in boot");
+        check(!StartupPolicy.allowed(boot,false,27,true,false),"off by default");
+        check(!StartupPolicy.allowed(boot,true,29,true,false),"modern restriction");
+        check(!StartupPolicy.allowed(boot,true,27,false,false),"no screen wake");
+        check(!StartupPolicy.allowed(boot,true,27,true,true),"locked screen");
+        check(!StartupPolicy.allowed("android.intent.action.SCREEN_ON",true,27,true,false),"no wake watcher");
+        check(MediaPolicy.handoffReady(true,false,true,true),"paused title");
+        check(MediaPolicy.handoffReady(false,true,true,true),"restored queue");
+        check(!MediaPolicy.handoffReady(false,false,true,true),"no invented queue");
+        check(!MediaPolicy.handoffReady(true,true,false,true),"unsupported play");
+        check(!MediaPolicy.handoffReady(true,true,true,false),"not paused/stopped");
         System.out.println("PASS: "+n+" dashboard logic assertions");
     }
 }

@@ -79,6 +79,7 @@ final class MediaMonitor {
                 if (listening && watches.get(controller.getSessionToken()) == Watch.this) changed.run();
             }
             @Override public void onMetadataChanged(android.media.MediaMetadata metadata) { notifyChange(); }
+            @Override public void onQueueChanged(java.util.List<android.media.session.MediaSession.QueueItem> queue) { notifyChange(); }
             @Override public void onPlaybackStateChanged(android.media.session.PlaybackState state) { notifyChange(); }
             @Override public void onSessionDestroyed() {
                 if (listening && watches.get(controller.getSessionToken()) == Watch.this) {
