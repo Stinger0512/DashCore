@@ -19,15 +19,19 @@ From v0.4: open Settings → Software update, approve the download, and install 
 
 Day/night themes, large system clock and date, cached weather, native media controls, mute, Android Auto and six primary shortcuts. The car label can be edited or reset under Settings → Car name. Default: TATA PUNCH. Only Wi-Fi, Bluetooth and Location remain as the upper-right quick controls.
 
-| Day dashboard | Night dashboard |
-|---|---|
-| ![Light dashboard illustration](docs/previews/v03-home-light.png) | ![Dark dashboard illustration](docs/previews/v03-home-dark.png) |
+### Real-device photos
 
-| Day screensaver | Night screensaver |
-|---|---|
-| ![Day screensaver illustration](docs/previews/screensaver-day.png) | ![Night screensaver illustration](docs/previews/screensaver-night.png) |
+Captured by Shivansh Singh on the Tata Punch AC8227L head unit on 30 December 2026, during the v0.5 physical verification session. These are actual photographs of the installed launcher, not design renders.
 
-The illustrations are historical design previews rather than device screenshots; v0.5 keeps their layout, with the editable car label and weather attribution added. The More grid is built from installed apps on demand.
+| Light mode | Dark mode |
+|---|---|
+| ![RoadDeck light dashboard on the car stereo](docs/device-photos/v05-light.webp) | ![RoadDeck dark dashboard on the car stereo](docs/device-photos/v05-dark.webp) |
+
+| Screensaver | More (installed apps) |
+|---|---|
+| ![RoadDeck screensaver on the car stereo](docs/device-photos/v05-screensaver.webp) | ![RoadDeck installed apps drawer on the car stereo](docs/device-photos/v05-more.webp) |
+
+The dashboard photos show the customized header, three quick controls, system clock and date, temperature and Open-Meteo attribution, music card, Android Auto shortcut and six primary buttons. The More grid shows installed apps including the OEM File Manager. The photo session demonstrates layout and rendering, not the operation of every control.
 
 ## v0.5 changes
 
@@ -79,7 +83,7 @@ Wi-Fi/Bluetooth direct toggles depend on Android version and privileges; restric
 - Minimum API 21 (Android 5.0); target API 34; compile SDK 35. Intended for landscape ARMv7/ARM64 or other Android-supported architectures. A real OS API matters more than the vendor's marketed Android version.
 - Foreground-only dashboard timer (aligned to minute boundary), event-driven native media controls, app drawer on demand, no album art decoding, minimal preferences and cache.
 - No new RAM diagnostics, background polling service, wake locks, CAN/OBD integration or embedded browser.
-- Owner reported around **18 MB** in the previous version's cached-process list. The target is around **20 MB**, not a verified active-process ceiling or v0.5 measurement. APK download size does not measure RAM.
+- **16 MB observed** for RoadDeck as a cached background process in Android Settings on the physical stereo (30 December 2026). The owner previously reported about 18 MB. This single reading is below the 20 MB design target, but is not a measurement of foreground usage, peak RAM or a guaranteed maximum. APK download size does not measure RAM. [View the Android RAM evidence](docs/device-photos/v05-ram-cached.webp).
 
 ## Build from source
 
@@ -94,7 +98,7 @@ The CI build produces an independently signed debug artifact. The distributed v0
 
 ## Known issues & verification
 
-The owner has tested earlier v0.1–v0.4 versions on an AC8227L stereo. v0.5 passed 102 logic assertions, source/manifest checks, Android compilation and APK signing/verification. Real-device v0.5 UI, music, restart, update and memory testing remain pending. OEM firmware, notification access and external media APIs determine the reliability of integration. Screensaver timing and window-level brightness can vary on vendor firmware. Use video, browser, settings and app selection while safely parked.
+The owner tested earlier v0.1–v0.4 versions on an AC8227L stereo. v0.5 passed 102 logic assertions, source/manifest checks, Android compilation and APK signing/verification. Owner-provided v0.5 photos now verify light/dark dashboard rendering, a custom header, the screensaver, the More app drawer and a 16 MB cached-process reading on the real head unit. Live music playback, permissions, shortcut actions, automatic theme switching, ACC/full-boot Home routing, update relaunch and foreground RAM still require explicit functional measurements. OEM firmware, notification access and external media APIs determine the reliability of integration. Screensaver timing and window-level brightness can vary on vendor firmware. Use video, browser, settings and app selection while safely parked.
 
 [Detailed verification and on-device checklist](docs/TEST-REPORT.md) · [Report an issue](https://github.com/Stinger0512/DriveLite/issues)
 

@@ -12,9 +12,41 @@
 - Versioned APK, permanent download and old-version compatibility alias are byte-for-byte identical. Historical APK checksums passed.
 - Release APK is smaller than v0.4 (139,765 bytes), largely owing to release DEX conversion and compression; not a measure of runtime memory.
 
-## Pending physical hardware verification
+## Physical hardware verification — 30 December 2026
 
-Owner has tested earlier RoadDeck versions on the Tata Punch head unit. No v0.5 Android emulator or physical stereo was attached to this build environment. Stable release classification is the requested distribution channel; it is not a claim of universal hardware validation.
+**Status: partial real-device verification.** The owner supplied five original photos from the v0.5 test session. Installation/version is reported by the owner; the photos do not separately show the app's version number. No Android emulator or physical stereo is directly attached to the build environment.
+
+| Test device | Owner-reported configuration |
+|---|---|
+| Vehicle | Tata Punch |
+| Head unit | AC8227L / 8227L_demo |
+| CPU | ARMv7 |
+| RAM / storage | 4 GB / 32 GB as displayed by the device |
+| OS | Vendor displays Android 12; actual OS API remains unconfirmed |
+| Test date | 30 December 2026 |
+
+### Photo evidence
+
+| Observation | Result | Evidence |
+|---|---|---|
+| Light dashboard rendering | Observed | [Light mode](device-photos/v05-light.webp) |
+| Dark dashboard rendering | Observed | [Dark mode](device-photos/v05-dark.webp) |
+| Custom header | “HELLO PASSENGERS” visible; editing/persistence not independently tested | [Dashboard](device-photos/v05-dark.webp) |
+| Clock, date and weather display | Visible, with city, 12°C, weather condition and Open-Meteo attribution; live refresh not established | [Dashboard](device-photos/v05-light.webp) |
+| Music card, mute and quick toggles | UI visible in both themes; playback and toggle behavior not established. Music card says “Enable music access” | [Dashboard](device-photos/v05-dark.webp) |
+| Screensaver rendering | Large clock, date, weather and attribution visible; automatic activation/brightness behavior not established | [Screensaver](device-photos/v05-screensaver.webp) |
+| More drawer | Two-column installed app list visible, including OEM File Manager; app launches and USB browsing not established | [More](device-photos/v05-more.webp) |
+| Cached background RAM | **16 MB** displayed by Android Settings | [RAM observation](device-photos/v05-ram-cached.webp) |
+
+### RAM observation
+
+![Android Running services showing RoadDeck as a 16 MB cached background process](device-photos/v05-ram-cached.webp)
+
+Android Settings → Running services → cached processes displays RoadDeck at **16 MB** at approximately 8:13 PM. The owner previously reported approximately 18 MB for an earlier build. Both observations are below the 20 MB design target; the newer snapshot is 2 MB lower. These are individual cached-process observations, not a controlled before/after benchmark. Foreground proportional set size (PSS), steady-state memory, peak usage and the external apps' own memory use are not established. The 20 MB goal is not a guaranteed maximum.
+
+The five photographs are supplied by the owner, not generated previews. The release remains stable as requested; its distribution classification does not imply that all hardware-specific behavior has been verified.
+
+## Remaining functional verification
 
 1. Park safely. Update from v0.4 through Settings → Software update and approve Android installer. Do not uninstall. Check app relaunch after update; if firmware blocks it, press Home. Verify Settings → Default Home app and Device information. On API 21–28, enable Startup assist if desired.
 2. Edit car name (e.g., HONDA CITY), restart and verify persistence, default reset and no overlap with three toggles.
@@ -23,6 +55,6 @@ Owner has tested earlier RoadDeck versions on the Tata Punch head unit. No v0.5 
 5. Test optional music controls access and denied/revoked access.
 6. Confirm maps, videos, browser, Android Auto, More, weather, and system bars still work.
 7. Test physical Home after short ACC sleep and full boot; record actual API and Home result if factory launcher takes over.
-8. Test RAM using Android Running services/cached processes or `adb shell dumpsys meminfo com.drivelite.launcher`; report foreground PSS separately from cached. Target ~20 MB, no guaranteed maximum.
+8. Measure foreground PSS with `adb shell dumpsys meminfo com.drivelite.launcher` while the launcher is visible, then repeat after opening More and using Settings. Record multiple samples and separate foreground from the documented 16 MB cached reading. Target ~20 MB, no guaranteed maximum.
 
 GitHub CI builds an independent debug APK; only the same-key signed release APK supports updates from the existing installation.
