@@ -1,0 +1,71 @@
+name: Android build and test release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+          cache-provider: basic
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Run source and dashboard logic checks
+        run: bash tests/run-checks.sh
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK signature
+        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk'
+      - name: Upload CI APK (independent debug key)
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveLite-ci-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-verified-v01:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout previously verified test APK
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify checksum and publish the original signed test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c downloads/SHA256SUMS
+          if gh release view v0.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "The original test release already exists."
+          else
+            gh release create v0.1 downloads/DriveLite-v0.1-test.apk \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "DriveLite v0.1 - Test Build" \
+              --prerelease \
+              --notes "Original signed 97 KiB test APK. Android minimum API 21. Compilation, signing and package integrity verified; physical stereo testing pending. Install as a normal app before selecting it as your default launcher. CI artifacts use an independent debug signing key."
+          fi
