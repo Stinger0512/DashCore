@@ -1,0 +1,3 @@
+PASS: Java syntax parsed (5 Android source files)
+PASS: 32 dashboard logic assertions
+PASS: 3 XML files, HOME/LAUNCHER filters, minimum SDK and permission checks
