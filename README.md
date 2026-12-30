@@ -19,19 +19,17 @@ From v0.4: open Settings → Software update, approve the download, and install 
 
 Day/night themes, large system clock and date, cached weather, native media controls, mute, Android Auto and six primary shortcuts. The car label can be edited or reset under Settings → Car name. Default: TATA PUNCH. Only Wi-Fi, Bluetooth and Location remain as the upper-right quick controls.
 
-### Real-device photos
+### Interface previews
 
-Captured by Shivansh Singh on the Tata Punch AC8227L head unit on 30 December 2026, during the v0.5 physical verification session. These are actual photographs of the installed launcher, not design renders.
+Clean, screen-only previews recreated from the v0.5 layout and the owner's real-device photos. The original hardware photographs are retained separately in the [physical verification report](docs/TEST-REPORT.md).
 
 | Light mode | Dark mode |
 |---|---|
-| ![RoadDeck light dashboard on the car stereo](docs/device-photos/v05-light.webp) | ![RoadDeck dark dashboard on the car stereo](docs/device-photos/v05-dark.webp) |
+| ![RoadDeck v0.5 light dashboard](docs/previews/v05-home-light.png) | ![RoadDeck v0.5 dark dashboard](docs/previews/v05-home-dark.png) |
 
 | Screensaver | More (installed apps) |
 |---|---|
-| ![RoadDeck screensaver on the car stereo](docs/device-photos/v05-screensaver.webp) | ![RoadDeck installed apps drawer on the car stereo](docs/device-photos/v05-more.webp) |
-
-The dashboard photos show the customized header, three quick controls, system clock and date, temperature and Open-Meteo attribution, music card, Android Auto shortcut and six primary buttons. The More grid shows installed apps including the OEM File Manager. The photo session demonstrates layout and rendering, not the operation of every control.
+| ![RoadDeck v0.5 night screensaver](docs/previews/v05-screensaver.png) | ![RoadDeck v0.5 installed apps drawer](docs/previews/v05-more.png) |
 
 ## v0.5 changes
 
