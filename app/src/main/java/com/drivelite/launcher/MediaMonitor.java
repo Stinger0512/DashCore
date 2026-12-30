@@ -1,0 +1,94 @@
+package com.drivelite.launcher;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.media.session.MediaController;
+import android.media.session.MediaSession;
+import android.media.session.MediaSessionManager;
+import android.os.Handler;
+import java.util.*;
+
+/** Foreground-only native media listeners. No polling service and no album art decoding. */
+final class MediaMonitor {
+    private final MediaSessionManager manager;
+    private final ComponentName access;
+    private final Handler handler;
+    private final Runnable changed;
+    private boolean listening;
+    private final Map<MediaSession.Token, Watch> watches = new LinkedHashMap<>();
+    private final MediaSessionManager.OnActiveSessionsChangedListener listener = sessions -> replace(sessions);
+
+    MediaMonitor(Context context, Handler handler, Runnable changed) {
+        manager = (MediaSessionManager)context.getSystemService(Context.MEDIA_SESSION_SERVICE);
+        access = new ComponentName(context, MediaAccess.class);
+        this.handler = handler;
+        this.changed = changed;
+    }
+
+    boolean isListening() { return listening; }
+    void start() {
+        if (listening || manager == null) return;
+        try {
+            manager.addOnActiveSessionsChangedListener(listener, access, handler);
+            listening = true;
+            refresh();
+        } catch (RuntimeException e) { stop(); }
+    }
+    void refresh() {
+        if (!listening) return;
+        try { replace(manager.getActiveSessions(access)); }
+        catch (RuntimeException e) { stop(); changed.run(); }
+    }
+    List<MediaController> sessions() {
+        List<MediaController> result = new ArrayList<>();
+        for (Watch watch : watches.values()) result.add(watch.controller);
+        return result;
+    }
+    private void replace(List<MediaController> sessions) {
+        if (!listening) return;
+        Map<MediaSession.Token, Watch> next = new LinkedHashMap<>();
+        if (sessions != null) for (MediaController c : sessions) {
+            if (c == null) continue;
+            MediaSession.Token token = c.getSessionToken();
+            if (next.containsKey(token)) continue;
+            Watch watch = watches.remove(token);
+            if (watch == null) {
+                watch = new Watch(c);
+                try { c.registerCallback(watch.callback, handler); }
+                catch (RuntimeException ignored) { /* Registry still has a snapshot. */ }
+            }
+            next.put(token, watch);
+        }
+        for (Watch watch : watches.values()) watch.close();
+        watches.clear();
+        watches.putAll(next);
+        changed.run();
+    }
+    void stop() {
+        if (listening && manager != null) {
+            try { manager.removeOnActiveSessionsChangedListener(listener); } catch (RuntimeException ignored) {}
+        }
+        listening = false;
+        for (Watch watch : watches.values()) watch.close();
+        watches.clear();
+    }
+    private final class Watch {
+        final MediaController controller;
+        final MediaController.Callback callback = new MediaController.Callback() {
+            private void notifyChange() {
+                if (listening && watches.get(controller.getSessionToken()) == Watch.this) changed.run();
+            }
+            @Override public void onMetadataChanged(android.media.MediaMetadata metadata) { notifyChange(); }
+            @Override public void onPlaybackStateChanged(android.media.session.PlaybackState state) { notifyChange(); }
+            @Override public void onSessionDestroyed() {
+                if (listening && watches.get(controller.getSessionToken()) == Watch.this) {
+                    watches.remove(controller.getSessionToken());
+                    close();
+                    changed.run();
+                }
+            }
+        };
+        Watch(MediaController c) { controller = c; }
+        void close() { try { controller.unregisterCallback(callback); } catch (RuntimeException ignored) {} }
+    }
+}

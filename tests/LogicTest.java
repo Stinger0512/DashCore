@@ -65,6 +65,20 @@ public final class LogicTest {
         check(!UpdatePolicy.trustedAsset(tag,asset,url,0,digest),"reject empty APK");
         check(UpdatePolicy.digestMatches(digest,hex),"matching checksum");
         check(!UpdatePolicy.digestMatches(digest,hex.replace('8','9')),"wrong checksum");
+        check(MediaPolicy.defaultMediaPackage("music").equals(MediaPolicy.METROLIST),"music defaults to Metrolist");
+        check(MediaPolicy.defaultMediaPackage("video").equals(MediaPolicy.NEWPIPE),"videos default to NewPipe");
+        check(MediaPolicy.legacyDefault("music",MediaPolicy.NEWPIPE),"replace obsolete music mapping");
+        check(MediaPolicy.legacyDefault("video",MediaPolicy.METROLIST),"replace obsolete video mapping");
+        check(!MediaPolicy.legacyDefault("music","custom.player"),"preserve customized player");
+        check(!MediaPolicy.legacyDefault("music",MediaPolicy.METROLIST),"retain current assignment");
+        check(MediaPolicy.rank("oem.radio",MediaPolicy.METROLIST,"",false,false,false)<0,"ignore unrelated idle session");
+        check(MediaPolicy.rank(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,false,false)>0,"prefer selected idle session");
+        check(MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,"",true,false,true)>MediaPolicy.rank(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,false,true),"control actual playing app");
+        check(MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,true)>0,"last paused player available");
+        check(MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,false)<0,"ignore empty last-player session");
+        check(MediaPolicy.rank(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,true,true)>MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,true),"buffering outranks idle");
+        check(UpdatePolicy.newer("v0.3","0.2"),"v0.2 in-app updater sees v0.3");
+        check(UpdatePolicy.trustedAsset("v0.3","DriveLite-v0.3-test.apk",UpdatePolicy.REPO+"/releases/download/v0.3/DriveLite-v0.3-test.apk",123456,digest),"v0.3 release matches updater policy");
         System.out.println("PASS: "+n+" dashboard logic assertions");
     }
 }

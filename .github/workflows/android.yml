@@ -87,5 +87,5 @@ jobs:
               --target "$GITHUB_SHA" \
               --title "DriveLite $tag - Test Build" \
               --prerelease \
-              --notes "Same-key signed DriveLite test APK, minimum API 21. Install over the prior signed release. v0.2 adds native-shade access, Wi-Fi/Bluetooth/location controls, separate daytime/nighttime screensaver brightness, and manual GitHub software updates. APK compilation, signing and integrity verified; physical testing pending. CI artifacts use independent debug keys."
+              --notes "Same-key signed DriveLite test APK, minimum API 21. Install over the prior signed release. v0.3 adds auto-hide system bars, a cleaner More grid, Music=Metrolist, Videos=NewPipe, preferred-player cold-resume attempts, native media callbacks, and visible update checking/download progress. APK compilation, signing and integrity verified; physical testing pending. CI artifacts use independent debug keys."
           fi

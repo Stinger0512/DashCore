@@ -1,29 +1,33 @@
-# DriveLite v0.2 — Android car launcher
+# DriveLite v0.3 — Android car launcher
 
 An original, lightweight landscape launcher for the AC8227L / 8227L_demo family.
-This repository contains the Android Studio project and the compiled, signed v0.2 test APK. The initial v0.1 test ran successfully on the owner's stereo; on-device validation of v0.2 is pending.
+This repository contains the Android Studio project and the compiled, same-key signed v0.3 test APK. The owner has tested v0.1 and v0.2 on the actual head unit; v0.3 addresses the resulting feedback. On-device validation of v0.3 is pending.
 
 ## Download DriveLite
 
-**[⬇ Download latest APK](https://github.com/Stinger0512/DriveLite/raw/refs/heads/main/downloads/DriveLite-latest.apk)** — currently **v0.2**, approximately **113 KiB**
+**[⬇ Download latest APK](https://github.com/Stinger0512/DriveLite/raw/refs/heads/main/downloads/DriveLite-latest.apk)** — currently **v0.3**, approximately **129 KiB**
 
-[Versioned v0.2 APK](https://github.com/Stinger0512/DriveLite/releases/download/v0.2/DriveLite-v0.2-test.apk) · [All releases](https://github.com/Stinger0512/DriveLite/releases) · [SHA-256 checksums](downloads/SHA256SUMS) · [Test report](docs/TEST-REPORT.md)
+[Versioned v0.3 APK](https://github.com/Stinger0512/DriveLite/releases/download/v0.3/DriveLite-v0.3-test.apk) · [All releases](https://github.com/Stinger0512/DriveLite/releases) · [SHA-256 checksums](downloads/SHA256SUMS) · [Test report](docs/TEST-REPORT.md)
 
-Minimum Android API 21; no architecture-specific native libraries. This is a debug-signed test build, not a stable release. Install while parked and open as a normal app before choosing it as your default Home launcher. If upgrading from v0.1, install over the existing app without uninstalling.
+Minimum Android API 21; no architecture-specific native libraries. This is a debug-signed test build, not a stable release. Install while parked and open as a normal app before choosing it as your default Home launcher. If upgrading from v0.2, use Settings → Software update, or install over the existing app without uninstalling.
 
 The permanent latest-APK URL points to the same signed binary as the current versioned test APK. GitHub **Releases**, rather than the dependency-oriented Packages registry, hosts the installable Android builds. Releases are marked as test pre-releases until hardware validation is complete.
 
 ## Interface preview
 
-Illustrations based on the v0.2 native layout, color palette and sample clock/weather values. These are **not** screenshots captured from an emulator or physical stereo. The Android system bars and actual display scaling depend on the device.
+Illustrations based on the v0.3 native fullscreen layout, color palette and sample clock/weather values. These are **not** screenshots captured from an emulator or physical stereo. The Android system bars and actual display scaling depend on the device.
 
 ### Night dashboard
 
-![DriveLite v0.2 dark dashboard preview](docs/previews/home-dark.png)
+![DriveLite v0.3 dark dashboard preview](docs/previews/v03-home-dark.png)
 
 ### Day dashboard
 
-![DriveLite v0.2 light dashboard preview](docs/previews/home-light.png)
+![DriveLite v0.3 light dashboard preview](docs/previews/v03-home-light.png)
+
+### Clean More section
+
+![DriveLite v0.3 More screen preview](docs/previews/v03-more.png)
 
 ### Screensaver — day and night
 
@@ -33,12 +37,15 @@ Illustrations based on the v0.2 native layout, color palette and sample clock/we
 
 The brightness values describe the app's window brightness setting; actual screen luminance depends on the head unit. These previews do not add any images or resources to the APK.
 
-### What's new in v0.2
+### What's new in v0.3
 
-- Top-right Wi-Fi, Bluetooth and location controls.
-- Native Android notification shade instead of the launcher's custom panel.
-- Separate daytime and nighttime screensaver brightness.
-- Manual GitHub software update with package/signature verification.
+- Fullscreen by default: Android's system bars temporarily reveal on edge swipe and auto-hide, with an always-visible Settings fallback for OEM firmware.
+- More contains the installed-app grid only. File Manager stays as an installed app; Hidden apps management moved to Settings.
+- Music defaults to Metrolist; Videos defaults to NewPipe. Legacy matching v0.1/v0.2 assignments migrate, other custom choices are retained.
+- Event-driven media session status and song metadata, immediate action acknowledgment, and short bounded reconciliation after button presses for OEM compatibility.
+- Preferred Music Player (defaults to the Music shortcut). Press Play on Home to try restoring the selected player's previous playback through its public Android media interface; open the player if unsupported.
+- Visible, dismissible checking/download progress dialog for GitHub software updates. No automatic background update or silent installation.
+
 
 ## Hardware / build configuration
 
@@ -47,7 +54,7 @@ The brightness values describe the app's window brightness setting; actual scree
 - Minimum SDK 21 (Android 5.0), compile SDK 35, target SDK 34. Android 8.1 / API 27 is the intended first hardware test. Compatibility with older vendor Android versions is a design goal, not a measured result.
 - AGP 8.7.3, Gradle 8.9, JDK 17 recommended.
 - Android package: `com.drivelite.launcher`.
-- Version: 0.2, version code 2. Debug builds are for testing.
+- Version: 0.3, version code 3. Debug builds are for testing.
 
 ## Build APK (Windows / Android Studio)
 
@@ -85,21 +92,31 @@ The dashboard follows the approved layout: large left-side clock; date, city, we
 
 | Button | Default application/package |
 | --- | --- |
-| Music | NewPipe — org.schabi.newpipe |
+| Music | Metrolist — com.metrolist.music |
 | Maps | Google Maps — com.google.android.apps.maps |
-| Videos | Metrolist — com.metrolist.music |
+| Videos | NewPipe — org.schabi.newpipe |
 | Browser | Via — mark.via.gp |
 | Android Auto | Headunit Revived / Open Headunit — com.andrerinas.headunitrevived |
 | Settings | DriveLite settings, Android settings link |
-| More | Installed launchable apps, file manager, hidden apps |
+| More | Installed launchable apps, including the installed File Manager |
 
-**Mapping follows the user's requested arrangement**; Metrolist is a YouTube Music client, not a general video player. Long-press the Music or Videos tile if the intended mapping is reversed. The launcher does not include, download, stream or install these external apps. They must already be installed, and their functionality/version support depends on each vendor. If an app is not installed, choose another installed application. Headunit Revived's own connection/setup remains separate from this launcher.
+Metrolist is the Music shortcut; NewPipe is the Videos shortcut. Long-press any shortcut to choose another installed app. The launcher does not include, download, stream or install these external apps. They must already be installed, and their functionality/version support depends on each vendor. Headunit Revived's connection/setup remains separate.
 
-The custom notification panel was removed in v0.2. Android's own status and navigation bars remain visible on the normal launcher; swipe down from the system status bar for the native notification shade. OEM firmware may affect gestures. Top-right Wi-Fi/Bluetooth/location icons show real status (gold on, grey off, neutral while switching/unknown). Wi-Fi and Bluetooth toggle directly on supported older Android versions; restricted or unsupported firmware falls back to native settings. Long-press Wi-Fi or Bluetooth to open its settings. Location opens the native location settings because ordinary apps cannot directly change the global location switch. Media mute still affects the Android media stream, not necessarily OEM amplifier/radio audio.
+The original Android system bars are auto-hidden on DriveLite screens by default. Swipe from the screen edge to reveal the native bars temporarily; a second swipe may be needed for the system notification shade. Settings → System bars → Always visible is a reversible fallback for OEM firmware that does not support immersive mode. The custom notification panel remains removed. Other apps and the system retain responsibility for their own bars.
+
+Top-right Wi-Fi/Bluetooth/location icons show real state (gold on, grey off, neutral while switching/unknown). Wi-Fi and Bluetooth toggle directly on supported older Android versions; restricted firmware falls back to native settings. Long-press Wi-Fi or Bluetooth to open its settings. Location opens native location settings. Mute affects the Android media stream, not necessarily OEM amplifier/radio audio.
+
+## Music controls and Smart Resume
+
+Enable optional music-controls notification access. DriveLite observes native Android media sessions and playback/metadata callbacks only while its Home screen is active. Currently playing sessions take precedence; the preferred player and recent valid paused session are eligible when idle. A brief, bounded recheck follows controls for OEM compatibility; there is no constant media polling service.
+
+Settings → Preferred Music Player follows Music (Metrolist by default) or can choose another installed player. On Home, Play attempts the active paused player's play command, or discovers the preferred player's exported MediaBrowser service and sends a play command. When that connection is unavailable, an unambiguous exported media-button receiver of the **same package** may receive a targeted Play command. No global media key, arbitrary cross-app broadcast, automatic boot playback, or permanent player binding is used. Pending requests are released when Home is left. The launcher shows a locally cached last-played title only as historical metadata, not proof of current playback.
+
+Whether the last song can resume after a cold boot depends on the installed player, saved queue, network, OEM process restrictions and the player's exposed media APIs. If playback cannot start within the bounded attempt, DriveLite opens that player instead. The launcher cannot create or restore another app's queue itself. Check Metrolist's persistent queue setting if available.
 
 ## Software updates
 
-Install this v0.2 APK over v0.1 (same package and signing key; version code increased). In Settings → Software update, check GitHub Releases on demand. The updater accepts a newer matching DriveLite test release asset only, verifies HTTPS URL, asset SHA-256 and size, Android package name, version code and the installed app's signing certificate before passing the APK to Android's installer. Android may require allowing installation from DriveLite; user approval remains necessary. No periodic update service or automatic silent installs. Android 5–7 may use the global unknown-sources setting. Use the release page if the OEM installer does not accept the content URI. The same signing key is required for future releases; GitHub CI artifacts have independent debug keys. For each new signed test release, update the versioned APK and its checksum, copy the identical binary to `downloads/DriveLite-latest.apk`, and update the README's current-version label. The release workflow checks that the permanent download is byte-for-byte identical before publishing.
+Install this v0.3 APK over v0.2 (same package and signing key; version code increased). In installed v0.2, open Settings → Software update, wait for version 0.3 to appear, choose Download & install and approve Android's installer. **Once v0.3 is installed**, future checks display a Checking for update… dialog with an indeterminate spinner (and a separate download/verification progress dialog). Hide dismisses the popup without cancelling the request; tap Software update again to view progress/results. The updater accepts a newer matching DriveLite test release asset only, verifies HTTPS URL, asset SHA-256 and size, Android package name, version code and the installed app's signing certificate before passing the APK to Android's installer. Android may require allowing installation from DriveLite; user approval remains necessary. No periodic update service or automatic silent installs. Android 5–7 may use the global unknown-sources setting. Use the release page if the OEM installer does not accept the content URI. The same signing key is required for future releases; GitHub CI artifacts have independent debug keys. For each new signed test release, update the versioned APK and its checksum, copy the identical binary to `downloads/DriveLite-latest.apk`, and update the README's current-version label. The release workflow checks that the permanent download is byte-for-byte identical before publishing.
 
 ## Weather and clock
 
@@ -113,13 +130,11 @@ Install this v0.2 APK over v0.1 (same package and signing key; version code incr
 
 ## More / bloatware / USB
 
-More lists installed apps with launcher activities and accessible package visibility. Apps with no launcher icon are not necessarily listed. Long-press to hide/unhide from DriveLite, open Android app info, or launch the app. Hiding is reversible and does not disable or uninstall anything. Android app info offers ordinary uninstall/disable controls only when permitted by the firmware.
-
-File Manager opens a recognized installed file manager or the Android file picker. For API 24+, mounted removable volumes are named using Android StorageManager; API 30+ may additionally report free/total size where readable. If an unmounted mass storage device is discoverable, the launcher indicates USB storage detected. Vendor-specific mounts may not be visible; use the stereo's OEM file manager in that case. There is no broad storage permission, deletion, or forced system-app uninstall.
+More lists installed apps with launcher activities and accessible package visibility, as a two-column grid. The duplicate dedicated File Manager and Hidden apps rows have been removed. The installed OEM File Manager remains a normal app tile; use it for USB drives. Hidden apps management is now in Settings → Hidden apps. Long-press a tile to hide it or open Android app info; hiding is reversible, and Android app info exposes uninstall/disable only when permitted. No broad storage permission or forced removal of system apps.
 
 ## Optional access and privacy
 
-- Notification access is optional. Once granted, the launcher can query active media sessions for track/artist/transport controls. No notification content is displayed, read by the app, or stored; the Android notification shade remains the system's responsibility.
+- Notification access is optional. Once granted, the launcher can query active media sessions for track/artist/transport controls. No notification message content is displayed, read by the app, or stored. The last actual playing track title/artist and player package may be cached locally for the resume card; no remote transmission occurs. The Android notification shade remains the system's responsibility.
 - Approximate location is optional; use manual city if desired. No background location permission.
 - No ads, telemetry, cloud account or embedded web browser. No music/video content is bundled.
 - Android may keep the optional notification listener bound in the background. Foreground UI and weather timers stop when the activity pauses; an in-flight weather call can finish and cache its result. No custom continuous service, alarm or wakelock.
@@ -127,19 +142,19 @@ File Manager opens a recognized installed file manager or the Android file picke
 
 ## Testing status
 
-See `docs/TEST-REPORT.md` for checks already run. Run `bash tests/run-checks.sh` (JDK with compiler module and Python 3) to reproduce Java parsing, 53 logic assertions and resource/manifest tests.
+See `docs/TEST-REPORT.md` for checks already run. Run `bash tests/run-checks.sh` (JDK with compiler module and Python 3) to reproduce Java parsing, 67 logic assertions and resource/manifest tests.
 
-Android SDK compilation, resource linking, DEX conversion, APK signing, alignment and package verification passed. Android Lint, emulator/device installation, layout rendering, audio hardware behavior, USB and real RAM/CPU usage remain pending.
+Android SDK compilation, resource linking, DEX conversion, APK signing, alignment and package verification passed. Android Lint, emulator/device installation, v0.2 → v0.3 in-app update on the head unit, cold-resume behavior, bars on the actual firmware, and real RAM/CPU usage remain pending.
 
 ## First hardware test checklist
 
 - Open normally, verify clock/date, screenshot Home and Device information.
-- Verify no clipping on the actual landscape screen; check day and night theme. Swipe down from the system status bar; test the three quick controls.
+- Verify no clipping on the actual landscape screen; check day and night theme. Swipe from the upper edge to reveal the OEM bar; verify it auto-hides, and a second swipe opens the system shade if needed. If it fails, use Settings → System bars → Always visible. Test the three quick controls.
 - Set city, verify weather online, disconnect internet and check cached display.
 - Launch each external shortcut; confirm correct package; remap if necessary.
-- Enable or deny notification access; test media controls with both players and media mute/unmute; check if OEM radio volume differs.
-- Insert/remove pendrive; verify More / file manager, read-only browse.
+- Enable or deny media notification access. Check Music opens Metrolist and Videos opens NewPipe. Play a track, return Home, press pause/play/next/previous, and check the title/icon response. Reboot or cold-start the stereo, press Play on Home, and note whether the player resumes without opening; confirm fallback opens Metrolist if unsupported. Test media mute/unmute.
+- Verify More contains just installed apps, including the OEM File Manager; test USB with that app. Check Settings → Hidden apps.
 - Open Settings, test default Home selection and factory launcher restore.
 - Wait 2 min on Home; verify saver, dim brightness, touch to wake; verify saver doesn't appear in navigation app.
 - Check memory and responsiveness. In ADB (if available): `adb shell dumpsys meminfo com.drivelite.launcher` and `adb shell dumpsys cpuinfo` with home idle, then active playback. Do not set a RAM usage claim before measurement.
-- Verify reboot and return to launcher, optional access revocation, and no disruption to OEM functions. Test Settings → Software update (up to date at v0.2; actual in-app installation can be tested once v0.3 is published).
+- Verify reboot and return to launcher, optional access revocation, and no disruption to OEM functions. Test the update from installed v0.2 first; after installing v0.3, check Settings → Software update shows the new progress dialog and reports up to date.

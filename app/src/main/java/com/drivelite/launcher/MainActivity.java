@@ -15,7 +15,6 @@ import android.location.*;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
-import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
@@ -23,8 +22,6 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import java.io.File;
 import android.os.*;
-import android.os.storage.StorageManager;
-import android.os.storage.StorageVolume;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.*;
@@ -40,7 +37,6 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     private static final String MUSIC="music", VIDEO="video", MAPS="maps", BROWSER="browser", AUTO="auto";
     private static final int LOCATION_REQUEST=702;
-    private static final int FILE_REQUEST=703;
     private static final int BLUETOOTH_REQUEST=704;
     private static final int INSTALL_PERMISSION_REQUEST=705;
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -50,12 +46,20 @@ public final class MainActivity extends Activity {
     private android.content.SharedPreferences prefs;
     private AudioManager audio;
     private LinearLayout root;
-    private TextView clock, ampm, date, temperature, city, track, artist, muteLabel;
+    private TextView clock, ampm, date, temperature, city, track, artist, muteLabel, mediaCaption, updateDetail;
     private Glyph weatherIcon, playIcon, muteIcon;
     private Glyph wifiGlyph, bluetoothGlyph, locationGlyph;
     private View wifiTile, bluetoothTile, locationTile;
     private boolean saverNightShown, updateBusy, awaitingInstallPermission;
     private String updateStatus="";
+    private AlertDialog updateProgress;
+    private boolean updateProgressHidden;
+    private MediaMonitor mediaMonitor;
+    private MediaResume resumeAttempt;
+    private String resumePackage="";
+    private String mediaFeedback="";
+    private final Runnable clearMediaFeedback=()->{mediaFeedback="";refreshMedia();};
+    private final Runnable reconcileMedia=this::reconcileMediaNow;
     private UpdateClient.Release availableUpdate;
     private File pendingUpdate;
     private MediaController controller;
@@ -71,7 +75,6 @@ public final class MainActivity extends Activity {
     private int weatherCode=-1;
     private String place="",weatherStatus="";
     private int drawerToken=0;
-    private String lastStorageSummary="";
     private static final class AppEntry {
         final String label,pkg,cls;
         AppEntry(String label,String pkg,String cls){this.label=label;this.pkg=pkg;this.cls=cls;}
@@ -82,8 +85,9 @@ public final class MainActivity extends Activity {
         if(page.equals("saver")){if(saverNightShown!=saverNight())showSaver();}
         else if(night!=expectedNight)render(page);
         updateClockAndWeather();
-        if(page.equals("home")){refreshMedia();refreshToggles();}
-        if(page.equals("more")&&!lastStorageSummary.equals(storageSummary()))showMore(false);
+        if(page.equals("home")){
+            ensureMediaListening();refreshMute();refreshToggles();
+        }
         maybeWeather(false);
         ui.postDelayed(this,page.equals("home")||page.equals("more")?5000L:15000L);
     }};
@@ -97,6 +101,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("drivelite",MODE_PRIVATE);
+        migrateMediaShortcuts();
+        mediaMonitor=new MediaMonitor(this,ui,()->{mediaFeedback="";ui.removeCallbacks(clearMediaFeedback);refreshMedia();});
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         restoreWeather();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -111,10 +117,13 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause(){
         active=false;ui.removeCallbacks(tick);ui.removeCallbacks(saver);stopLocation();
+        stopMediaListening();
+        if(updateProgress!=null)updateProgressHidden=true;
+        dismissUpdateProgress();
         super.onPause();
     }
     @Override protected void onDestroy(){
-        destroyed=true;ui.removeCallbacksAndMessages(null);stopLocation();
+        destroyed=true;stopMediaListening();dismissUpdateProgress();ui.removeCallbacksAndMessages(null);stopLocation();
         weatherWorker.shutdownNow();appWorker.shutdownNow();updateWorker.shutdownNow();super.onDestroy();
     }
     @Override public void onWindowFocusChanged(boolean focus){
@@ -123,7 +132,8 @@ public final class MainActivity extends Activity {
         else ui.removeCallbacks(saver);
     }
     @Override public void onBackPressed(){
-        if(!page.equals("home"))showHome();
+        if(page.equals("hidden"))showSettings();
+        else if(!page.equals("home"))showHome();
         else if(!isCurrentHome()){super.onBackPressed();}
     }
     private boolean isCurrentHome(){
@@ -131,22 +141,32 @@ public final class MainActivity extends Activity {
         ResolveInfo r=getPackageManager().resolveActivity(i,PackageManager.MATCH_DEFAULT_ONLY);
         return r!=null&&r.activityInfo!=null&&getPackageName().equals(r.activityInfo.packageName);
     }
-    /** Keep the real status bar visible while using the launcher so its shade owns downward swipes. */
+    /** Native transient system bars; no replacement shade, root or global system changes. */
+    private boolean fullscreen(){return page.equals("saver")||prefs==null||prefs.getBoolean("fullscreen",true);}
     private void immersive(){
-        boolean screenSaver=page.equals("saver");
-        int flags=View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
-        if(screenSaver){
-            flags|=View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-            getWindow().setStatusBarColor(Color.BLACK);
-        }else{
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            getWindow().setStatusBarColor(night||Build.VERSION.SDK_INT<23?0xff101214:background);
-            if(!night&&Build.VERSION.SDK_INT>=23)flags|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            // Keep Android navigation and status bars available; do not intercept shade gestures.
-        }
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        boolean hide=fullscreen();
+        View decor=getWindow().getDecorView();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().setStatusBarColor(hide?Color.BLACK:night||Build.VERSION.SDK_INT<23?0xff101214:background);
         getWindow().setNavigationBarColor(0xff101214);
+        if(Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(!hide);
+            WindowInsetsController bars=getWindow().getInsetsController();
+            if(bars!=null){
+                bars.setSystemBarsAppearance(!night&&!hide?WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS:0,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+                if(hide){
+                    bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    bars.hide(WindowInsets.Type.systemBars());
+                }else bars.show(WindowInsets.Type.systemBars());
+                return;
+            }
+        }
+        int flags=View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+        if(hide)flags|=View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|
+            View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        else if(!night&&Build.VERSION.SDK_INT>=23)flags|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        decor.setSystemUiVisibility(flags);
     }
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
         if(e.getAction()==MotionEvent.ACTION_DOWN){
@@ -164,7 +184,10 @@ public final class MainActivity extends Activity {
     private void sizeScale(){
         android.util.DisplayMetrics m=getResources().getDisplayMetrics();
         float w=m.widthPixels/m.density,h=m.heightPixels/m.density;
-        if(!page.equals("saver")){
+        if(fullscreen()){
+            android.util.DisplayMetrics real=new android.util.DisplayMetrics();getWindowManager().getDefaultDisplay().getRealMetrics(real);
+            w=real.widthPixels/real.density;h=real.heightPixels/real.density;
+        }else{
             android.util.DisplayMetrics real=new android.util.DisplayMetrics();getWindowManager().getDefaultDisplay().getRealMetrics(real);
             int status=getResources().getIdentifier("status_bar_height","dimen","android");
             int nav=getResources().getIdentifier("navigation_bar_height","dimen","android");
@@ -191,8 +214,9 @@ public final class MainActivity extends Activity {
         getWindow().setAttributes(w);
     }
     private void resetPage(String name){
+        if(!name.equals("home"))stopMediaListening();
         page=name;drawerToken++;sizeScale();palette();brightness(name.equals("saver"));
-        clock=ampm=date=temperature=city=track=artist=muteLabel=null;
+        clock=ampm=date=temperature=city=track=artist=muteLabel=mediaCaption=updateDetail=null;
         weatherIcon=playIcon=muteIcon=null;wifiGlyph=bluetoothGlyph=locationGlyph=null;wifiTile=bluetoothTile=locationTile=null;controller=null;
         root=column();root.setBackgroundColor(background);root.setPadding(px(18),px(8),px(18),px(16));
         setContentView(root);immersive();resetIdle();
@@ -279,10 +303,10 @@ public final class MainActivity extends Activity {
         View divider=new View(this);divider.setBackgroundColor(stroke);main.addView(divider,new LinearLayout.LayoutParams(Math.max(1,dp(1)),-1));gap(main,16);
         LinearLayout player=column();player.setGravity(Gravity.CENTER_VERTICAL);player.setPadding(px(16),px(12),px(16),px(12));player.setBackground(rounded(card,14,false));
         LinearLayout details=row();LinearLayout emblem=row();emblem.setGravity(Gravity.CENTER);emblem.setBackground(rounded(card2,12,false));emblem.addView(glyph("music",accent),new LinearLayout.LayoutParams(px(44),px(44)));details.addView(emblem,new LinearLayout.LayoutParams(px(75),px(75)));gap(details,16);
-        LinearLayout metadata=column();TextView caption=label("Now playing",14,secondary,true);metadata.addView(caption,fill());gap(metadata,5);
+        LinearLayout metadata=column();mediaCaption=label("Now playing",14,secondary,true);metadata.addView(mediaCaption,fill());gap(metadata,5);
         track=label("Nothing playing",24,foreground,true);single(track);metadata.addView(track,fill());gap(metadata,5);
         artist=label("Open music player",17,secondary,false);single(artist);metadata.addView(artist,fill());
-        details.addView(metadata,new LinearLayout.LayoutParams(0,-2,1));details.setOnClickListener(v->launchShortcut(MUSIC));details.setContentDescription("Open music player");
+        details.addView(metadata,new LinearLayout.LayoutParams(0,-2,1));details.setOnClickListener(v->openCurrentPlayer());details.setContentDescription("Open music player");
         player.addView(details,fill());gap(player,12);
         LinearLayout controls=row();LinearLayout prev=iconButton("prev","Previous track",foreground,()->transport("prev"));
         LinearLayout play=row();play.setGravity(Gravity.CENTER);playIcon=glyph("play",night?0xff181818:0xfff8f3ea);play.addView(playIcon,new LinearLayout.LayoutParams(px(25),px(25)));clickable(play,accent,50,()->transport("toggle"));play.setContentDescription("Play or pause");
@@ -296,7 +320,7 @@ public final class MainActivity extends Activity {
         root.addView(aa,new LinearLayout.LayoutParams(-1,px(54)));gap(root,10);
         tileRow(root,new String[]{"music","maps","video","browser","settings","more"},new String[]{"Music","Maps","Videos","Browser","Settings","More"},
             new Runnable[]{()->launchShortcut(MUSIC),()->launchShortcut(MAPS),()->launchShortcut(VIDEO),()->launchShortcut(BROWSER),this::showSettings,()->showMore(false)},new String[]{MUSIC,MAPS,VIDEO,BROWSER,null,null},90);
-        updateClockAndWeather();refreshMedia();resetIdle();
+        updateClockAndWeather();ensureMediaListening();refreshMedia();resetIdle();
     }
     private void titleBar(String heading,Runnable back){
         LinearLayout line=row();LinearLayout b=iconButton("back","Back",accent,back);line.addView(b,new LinearLayout.LayoutParams(px(54),px(46)));gap(line,12);
@@ -377,14 +401,17 @@ public final class MainActivity extends Activity {
     private void showSettings(){
         resetPage("settings");titleBar("Settings",this::showHome);LinearLayout list=scrollContent();
         item(list,"moon","Appearance",themeLabel(),()->choice("Appearance",new String[]{"Automatic · sunrise / sunset","Light · day","Dark · night"},new String[]{"auto","day","night"},prefs.getString("theme","auto"),s->{prefs.edit().putString("theme",s).apply();showSettings();}),null);
+        item(list,"apps","System bars",fullscreen()?"Auto-hide · swipe from screen edge":"Always visible · firmware fallback",()->choice("System bars",new String[]{"Auto-hide (fullscreen)","Always visible"},new String[]{"auto","visible"},fullscreen()?"auto":"visible",s->{prefs.edit().putBoolean("fullscreen",s.equals("auto")).apply();showSettings();}),null);
         int delay=prefs.getInt("saverDelay",120);item(list,"sun","Screensaver",delay==0?"Off":delay+" seconds · tap to wake",()->choice("Screensaver delay",new String[]{"Off","30 seconds","1 minute","2 minutes","5 minutes","10 minutes"},new String[]{"0","30","60","120","300","600"},String.valueOf(delay),s->{prefs.edit().putInt("saverDelay",Integer.parseInt(s)).apply();showSettings();}),null);
         item(list,"sun","Day screensaver brightness",daySaverBrightness()+"% · brighter clock on black",()->brightnessChoice("Day screensaver brightness","saverDayBrightness",daySaverBrightness(),false),null);
         item(list,"moon","Night screensaver brightness",nightSaverBrightness()+"% · dim clock on black",()->brightnessChoice("Night screensaver brightness","saverNightBrightness",nightSaverBrightness(),true),null);
         item(list,"sun","Preview screensaver","Tap anywhere or press Back to return",this::showSaver,null);
         item(list,"cloud","Weather location",place.isEmpty()?"Choose city or use approximate location":place,this::weatherDialog,null);
         item(list,"music","Music controls access",MediaAccess.instance==null?"Not granted · optional Android notification access":"Connected",this::notificationPermission,null);
+        item(list,"music","Preferred Music Player",appLabel(preferredMusicPackage())+" · resume on Play",this::choosePreferredPlayer,null);
         item(list,"settings","App shortcuts","Choose the installed app for each button",this::shortcutSettings,null);
-        item(list,"download","Software update",installedVersion()+" · "+(updateStatus.isEmpty()?"Check GitHub for a newer version":updateStatus),this::softwareUpdate,null);
+        item(list,"apps","Hidden apps","Manage apps hidden from More",()->showMore(true),null);
+        updateDetail=item(list,"download","Software update",updateDescription(),this::softwareUpdate,null);
         item(list,"sun","Launcher brightness",prefs.getInt("brightness",-1)<0?"System default":prefs.getInt("brightness",-1)+"%",()->brightnessChoice("Launcher brightness","brightness",prefs.getInt("brightness",-1),false),null);
         item(list,"sun","Use system brightness","Reset launcher-only brightness override",()->{prefs.edit().putInt("brightness",-1).apply();brightness(false);toast("Using system brightness");},null);
         item(list,"apps","Default Home app","Choose DriveLite after testing",()->settingsIntent(Settings.ACTION_HOME_SETTINGS),null);
@@ -393,28 +420,49 @@ public final class MainActivity extends Activity {
     }
     private String installedVersion(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(Exception e){return "0.2";}
+        catch(Exception e){return "0.3";}
     }
     private boolean canInstallUpdates(){
         try{return Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls();}
         catch(RuntimeException e){return false;}
     }
+    private String updateDescription(){return installedVersion()+" · "+(updateStatus.isEmpty()?"Check GitHub for a newer version":updateStatus);}
     private void updateUi(String status){
-        updateStatus=status;if(active&&page.equals("settings"))showSettings();
+        updateStatus=status;
+        if(active&&page.equals("settings")&&updateDetail!=null)updateDetail.setText(updateDescription());
     }
+    private void showUpdateProgress(){
+        if(destroyed||!active||!page.equals("settings"))return;
+        if(updateProgress!=null&&updateProgress.isShowing())return;
+        updateProgressHidden=false;
+        LinearLayout content=row();content.setPadding(dp(24),dp(18),dp(24),dp(18));gap(content,4);
+        ProgressBar progress=new ProgressBar(this);progress.setIndeterminate(true);
+        content.addView(progress,new LinearLayout.LayoutParams(dp(36),dp(36)));gap(content,16);
+        TextView message=new TextView(this);message.setText(updateStatus);message.setTextSize(16);
+        content.addView(message,new LinearLayout.LayoutParams(0,-2,1));
+        updateProgress=new AlertDialog.Builder(this).setTitle("Software update").setView(content)
+            .setNegativeButton("Hide",(d,i)->{updateProgressHidden=true;}).create();
+        updateProgress.setOnCancelListener(d->updateProgressHidden=true);
+        updateProgress.show();
+    }
+    private void dismissUpdateProgress(){
+        if(updateProgress!=null){updateProgress.dismiss();updateProgress=null;}
+    }
+    private boolean showUpdateResult(){return active&&!destroyed&&page.equals("settings")&&!updateProgressHidden;}
+
     private void softwareUpdate(){
-        if(updateBusy){toast("Update request in progress…");return;}
+        if(updateBusy){showUpdateProgress();return;}
         if(pendingUpdate!=null&&pendingUpdate.isFile()){offerInstall();return;}
         if(availableUpdate!=null){offerDownload(availableUpdate);return;}
-        String current=installedVersion();updateBusy=true;updateUi("Checking GitHub…");
+        String current=installedVersion();updateBusy=true;updateUi("Checking for update…");showUpdateProgress();
         updateWorker.execute(()->{
             try{UpdateClient.Release release=UpdateClient.latest(current);ui.post(()->{
-                if(destroyed)return;updateBusy=false;availableUpdate=release;
+                if(destroyed)return;updateBusy=false;dismissUpdateProgress();availableUpdate=release;
                 updateUi(release==null?"Up to date":"Version "+release.version()+" available");
-                if(!active||!page.equals("settings"))return;
+                if(!showUpdateResult())return;
                 if(release==null)new AlertDialog.Builder(this).setTitle("DriveLite is up to date").setMessage("Installed version "+current).setPositiveButton("OK",null).show();
                 else offerDownload(release);
-            });}catch(Exception ex){ui.post(()->{if(destroyed)return;updateBusy=false;updateUi("Could not check for updates");if(active&&page.equals("settings"))updateError("Check internet connection and try again.");});}
+            });}catch(Exception ex){ui.post(()->{if(destroyed)return;updateBusy=false;dismissUpdateProgress();updateUi("Could not check for updates");if(showUpdateResult())updateError("Check internet connection and try again.");});}
         });
     }
     private void offerDownload(UpdateClient.Release release){
@@ -426,13 +474,13 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Later",(d,w)->{availableUpdate=null;}).show();
     }
     private void downloadUpdate(UpdateClient.Release release){
-        if(updateBusy||destroyed)return;updateBusy=true;updateUi("Downloading & verifying…");
+        if(updateBusy||destroyed)return;updateBusy=true;updateUi("Downloading & verifying…");showUpdateProgress();
         updateWorker.execute(()->{
             try{File file=UpdateClient.download(this,release);ui.post(()->{
-                if(destroyed)return;updateBusy=false;pendingUpdate=file;availableUpdate=release;updateUi("Update verified · ready to install");
-                if(active&&page.equals("settings"))offerInstall();
-            });}catch(Exception ex){ui.post(()->{if(destroyed)return;updateBusy=false;pendingUpdate=null;availableUpdate=null;updateUi("Update verification or download failed");
-                if(active&&page.equals("settings"))updateError(ex instanceof SecurityException?"APK did not match the expected package, checksum or signing certificate. It will not be installed.":"Download failed. Check your connection and retry.");
+                if(destroyed)return;updateBusy=false;dismissUpdateProgress();pendingUpdate=file;availableUpdate=release;updateUi("Update verified · ready to install");
+                if(showUpdateResult())offerInstall();
+            });}catch(Exception ex){ui.post(()->{if(destroyed)return;updateBusy=false;dismissUpdateProgress();pendingUpdate=null;availableUpdate=null;updateUi("Update verification or download failed");
+                if(showUpdateResult())updateError(ex instanceof SecurityException?"APK did not match the expected package, checksum or signing certificate. It will not be installed.":"Download failed. Check your connection and retry.");
             });}
         });
     }
@@ -484,18 +532,18 @@ public final class MainActivity extends Activity {
         int selected=Arrays.asList(values).indexOf(current);
         new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(names,selected,(d,i)->{d.dismiss();change.changed(values[i]);}).setNegativeButton("Cancel",null).show();
     }
-    private void item(LinearLayout list,String icon,String name,String detail,Runnable click,Runnable longClick){
+    private TextView item(LinearLayout list,String icon,String name,String detail,Runnable click,Runnable longClick){
         LinearLayout row=row();row.setPadding(px(12),px(9),px(12),px(9));row.setMinimumHeight(px(59));
         LinearLayout square=row();square.setGravity(Gravity.CENTER);square.setBackground(rounded(card2,9,false));square.addView(glyph(icon,accent),new LinearLayout.LayoutParams(px(26),px(26)));row.addView(square,new LinearLayout.LayoutParams(px(42),px(42)));gap(row,13);
         LinearLayout info=column();TextView title=label(name,19,foreground,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);info.addView(title,fill());
-        if(detail!=null&&!detail.isEmpty()){gap(info,3);TextView sub=label(detail,14,secondary,false);sub.setMaxLines(2);sub.setEllipsize(TextUtils.TruncateAt.END);info.addView(sub,fill());}
+        TextView sub=null;
+        if(detail!=null&&!detail.isEmpty()){gap(info,3);sub=label(detail,14,secondary,false);sub.setMaxLines(2);sub.setEllipsize(TextUtils.TruncateAt.END);info.addView(sub,fill());}
         row.addView(info,new LinearLayout.LayoutParams(0,-2,1));clickable(row,card,10,click);if(longClick!=null)row.setOnLongClickListener(v->{longClick.run();return true;});
-        LinearLayout.LayoutParams lp=fill();lp.bottomMargin=px(7);list.addView(row,lp);
+        LinearLayout.LayoutParams lp=fill();lp.bottomMargin=px(7);list.addView(row,lp);return sub;
     }
     private void showMore(boolean hiddenOnly){
-        resetPage(hiddenOnly?"hidden":"more");titleBar(hiddenOnly?"Hidden apps":"More",hiddenOnly?()->showMore(false):this::showHome);
+        resetPage(hiddenOnly?"hidden":"more");titleBar(hiddenOnly?"Hidden apps":"More",hiddenOnly?this::showSettings:this::showHome);
         LinearLayout list=scrollContent();
-        if(!hiddenOnly){String s=storageSummary();lastStorageSummary=s;item(list,"folder","File Manager",s.isEmpty()?"Internal storage and USB drives":s,this::openFiles,null);item(list,"apps","Hidden apps","Manage apps hidden from this launcher",()->showMore(true),null);}
         TextView loading=label("Loading apps…",17,secondary,false);list.addView(loading,fill());
         int token=drawerToken;
         appWorker.execute(()->{List<AppEntry> apps=listApps();ui.post(()->{
@@ -543,16 +591,35 @@ public final class MainActivity extends Activity {
         switch(key){case MUSIC:return "Music";case VIDEO:return "Videos";case MAPS:return "Maps";case BROWSER:return "Browser";default:return "Android Auto";}
     }
     private String defaultPackage(String key){
-        switch(key){case MUSIC:return "org.schabi.newpipe";case VIDEO:return "com.metrolist.music";case MAPS:return "com.google.android.apps.maps";case BROWSER:return "mark.via.gp";default:return "com.andrerinas.headunitrevived";}
+        switch(key){case MUSIC:case VIDEO:return MediaPolicy.defaultMediaPackage(key);case MAPS:return "com.google.android.apps.maps";case BROWSER:return "mark.via.gp";default:return "com.andrerinas.headunitrevived";}
+    }
+    private void migrateMediaShortcuts(){
+        if(prefs.getBoolean("mediaMappingV03",false))return;
+        android.content.SharedPreferences.Editor edit=prefs.edit();
+        for(String key:new String[]{MUSIC,VIDEO}){
+            if(MediaPolicy.legacyDefault(key,prefs.getString("shortcut_"+key,"")))edit.remove("shortcut_"+key);
+        }
+        edit.putBoolean("mediaMappingV03",true).apply();
     }
     private String shortcutPackage(String key){return prefs.getString("shortcut_"+key,defaultPackage(key));}
+    private String preferredMusicPackage(){return prefs.getString("preferredMusicPlayer",shortcutPackage(MUSIC));}
+    private void choosePreferredPlayer(){
+        List<AppEntry> apps=listApps();
+        String[] labels=new String[apps.size()+1];labels[0]="Follow Music shortcut";
+        for(int i=0;i<apps.size();i++)labels[i+1]=apps.get(i).label+" · "+apps.get(i).pkg;
+        new AlertDialog.Builder(this).setTitle("Preferred Music Player").setItems(labels,(d,i)->{
+            if(i==0)prefs.edit().remove("preferredMusicPlayer").apply();
+            else prefs.edit().putString("preferredMusicPlayer",apps.get(i-1).pkg).apply();
+            showSettings();
+        }).setNegativeButton("Cancel",null).show();
+    }
     private void launchShortcut(String key){
         String pkg=shortcutPackage(key);if(launchPackage(pkg))return;
         // OEM builds and forks sometimes use a different package. Try an installed label first.
         if(!prefs.contains("shortcut_"+key))for(AppEntry a:listApps()){
             String label=a.label.toLowerCase(Locale.ROOT);
             boolean match=(key.equals(AUTO)&&(label.contains("headunit revived")||label.contains("open headunit")))||
-                (key.equals(MUSIC)&&label.equals("newpipe"))||(key.equals(VIDEO)&&label.equals("metrolist"))||
+                (key.equals(MUSIC)&&label.equals("metrolist"))||(key.equals(VIDEO)&&label.equals("newpipe"))||
                 (key.equals(BROWSER)&&label.equals("via"))||(key.equals(MAPS)&&label.equals("google maps"));
             if(match){launchEntry(a);return;}
         }
@@ -581,19 +648,6 @@ public final class MainActivity extends Activity {
     private void settingsIntent(String action){if(!open(new Intent(action))&&!open(new Intent(Settings.ACTION_SETTINGS)))toast("Settings unavailable");}
     private void toast(String s){if(!destroyed)Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private void notificationPermission(){settingsIntent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);}
-    private void openFiles(){
-        String preferred=prefs.getString("fileManager","");
-        if(!preferred.isEmpty()&&launchPackage(preferred))return;
-        List<AppEntry> candidates=new ArrayList<>();
-        for(AppEntry p:listApps()){String n=p.label.toLowerCase(Locale.ROOT);if(n.contains("file manager")||n.contains("file explorer")||n.equals("files")||n.contains("文件管理"))candidates.add(p);}
-        if(candidates.size()==1){launchEntry(candidates.get(0));return;}
-        if(candidates.size()>1){String[] names=new String[candidates.size()+1];for(int i=0;i<candidates.size();i++)names[i]=candidates.get(i).label;names[names.length-1]="Android file picker";new AlertDialog.Builder(this).setTitle("Open files").setItems(names,(d,i)->{if(i==candidates.size())systemFiles();else{prefs.edit().putString("fileManager",candidates.get(i).pkg).apply();launchEntry(candidates.get(i));}}).show();return;}
-        systemFiles();
-    }
-    private void systemFiles(){
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-        try{startActivityForResult(i,FILE_REQUEST);}catch(RuntimeException e){toast("No file manager detected. Open More and select one.");}
-    }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==INSTALL_PERMISSION_REQUEST){
@@ -602,28 +656,6 @@ public final class MainActivity extends Activity {
             else toast("Allow app installation, then tap Software update again.");
             return;
         }
-        if(request==FILE_REQUEST && result==RESULT_OK && data!=null&&data.getData()!=null){
-            Uri uri=data.getData();String type=getContentResolver().getType(uri);Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,type==null?"*/*":type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if(!open(i))toast("No installed app can open this file");
-        }
-    }
-    private String storageSummary(){
-        if(Build.VERSION.SDK_INT<24)return "";
-        try{StorageManager m=(StorageManager)getSystemService(STORAGE_SERVICE);List<String> connected=new ArrayList<>();
-            for(StorageVolume v:m.getStorageVolumes())if(v.isRemovable() && (Environment.MEDIA_MOUNTED.equals(v.getState())||Environment.MEDIA_MOUNTED_READ_ONLY.equals(v.getState()))){
-                String name=v.getDescription(this);
-                if(Build.VERSION.SDK_INT>=30){java.io.File path=v.getDirectory();if(path!=null&&path.getTotalSpace()>0)name+=String.format(Locale.US," · %.1f GB free / %.1f GB",path.getUsableSpace()/1e9,path.getTotalSpace()/1e9);}
-                connected.add(name);
-            }
-            if(!connected.isEmpty())return TextUtils.join(", ",connected)+" connected";
-            // USB enumeration requires no device connection. Do not claim a detected drive is mounted.
-            android.hardware.usb.UsbManager usb=(android.hardware.usb.UsbManager)getSystemService(USB_SERVICE);
-            if(usb!=null)for(android.hardware.usb.UsbDevice d:usb.getDeviceList().values()){
-                if(d.getDeviceClass()==android.hardware.usb.UsbConstants.USB_CLASS_MASS_STORAGE)return "USB storage detected · open Files";
-                for(int x=0;x<d.getInterfaceCount();x++)if(d.getInterface(x).getInterfaceClass()==android.hardware.usb.UsbConstants.USB_CLASS_MASS_STORAGE)return "USB storage detected · open Files";
-            }
-            return "";
-        }catch(RuntimeException e){return "";}
     }
     private boolean isMuted(){try{return audio==null||audio.getStreamVolume(AudioManager.STREAM_MUSIC)==0||(Build.VERSION.SDK_INT>=23&&audio.isStreamMute(AudioManager.STREAM_MUSIC));}catch(RuntimeException e){return false;}}
     private void toggleMute(){
@@ -638,37 +670,119 @@ public final class MainActivity extends Activity {
         }catch(RuntimeException e){toast("Mute unavailable on this stereo");}
     }
     private void refreshMute(){boolean muted=isMuted();if(muteIcon!=null)muteIcon.kind(muted?"mute":"volume");if(muteLabel!=null)muteLabel.setText(muted?"Unmute":"Mute");}
+    private void ensureMediaListening(){
+        if(!active||destroyed||!page.equals("home")||mediaMonitor==null)return;
+        if(MediaAccess.instance==null){
+            if(mediaMonitor.isListening()){mediaMonitor.stop();refreshMedia();}
+        }else if(!mediaMonitor.isListening())mediaMonitor.start();
+    }
+    private void stopMediaListening(){
+        if(mediaMonitor!=null)mediaMonitor.stop();
+        if(resumeAttempt!=null){resumeAttempt.cancel();resumeAttempt=null;}
+        resumePackage="";mediaFeedback="";ui.removeCallbacks(clearMediaFeedback);ui.removeCallbacks(reconcileMedia);
+    }
     private MediaController selectMedia(){
-        if(MediaAccess.instance==null)return null;
-        try{
-            MediaSessionManager m=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
-            List<MediaController> sessions=m.getActiveSessions(new ComponentName(this,MediaAccess.class));
-            MediaController preferred=null,first=null;
-            for(MediaController c:sessions){if(c==null)continue;PlaybackState p=c.getPlaybackState();if(p!=null&&p.getState()==PlaybackState.STATE_PLAYING)return c;
-                if(first==null)first=c;if(shortcutPackage(MUSIC).equals(c.getPackageName())||shortcutPackage(VIDEO).equals(c.getPackageName()))preferred=c;}
-            return preferred!=null?preferred:first;
-        }catch(RuntimeException e){return null;}
+        if(mediaMonitor==null)return null;
+        MediaController best=null;int rank=-1;
+        String preferred=preferredMusicPackage(),last=prefs.getString("lastPlayer","");
+        for(MediaController c:mediaMonitor.sessions())try{
+            PlaybackState state=c.getPlaybackState();MediaMetadata meta=c.getMetadata();
+            boolean playing=MediaResume.playing(state),starting=MediaResume.starting(state)&&!playing;
+            boolean hasSong=meta!=null&&!TextUtils.isEmpty(meta.getString(MediaMetadata.METADATA_KEY_TITLE));
+            int r=MediaPolicy.rank(c.getPackageName(),preferred,last,playing,starting,hasSong);
+            if(r>rank){rank=r;best=c;}
+        }catch(RuntimeException ignored){}
+        return best;
+    }
+    private void openCurrentPlayer(){
+        if(controller!=null&&launchPackage(controller.getPackageName()))return;
+        openPreferredPlayer(preferredMusicPackage());
+    }
+    private void openPreferredPlayer(String pkg){
+        if(launchPackage(pkg))return;
+        launchShortcut(MUSIC);
+    }
+    private void rememberMedia(String pkg,String title,String name){
+        if(TextUtils.isEmpty(title))return;
+        if(pkg.equals(prefs.getString("lastPlayer",""))&&title.equals(prefs.getString("lastTitle",""))&&name.equals(prefs.getString("lastArtist","")))return;
+        prefs.edit().putString("lastPlayer",pkg).putString("lastTitle",title).putString("lastArtist",name).apply();
     }
     private void refreshMedia(){
-        if(track==null)return;controller=selectMedia();
+        if(track==null||!page.equals("home")||destroyed)return;
+        controller=selectMedia();
+        if(resumeAttempt!=null){
+            for(MediaController c:mediaMonitor.sessions()){
+                if(resumeAttempt==null)break;
+                resumeAttempt.observe(c);
+            }
+            if(resumeAttempt!=null){
+                mediaCaption.setText("Starting player…");
+                artist.setText("Resuming "+appLabel(resumePackage));playIcon.kind("play");refreshMute();return;
+            }
+        }
         if(controller==null){
-            track.setText("Nothing playing");artist.setText(MediaAccess.instance==null?"Enable music access":"Open music player");playIcon.kind("play");
+            String last=prefs.getString("lastPlayer",""),title=prefs.getString("lastTitle","");
+            boolean cached=last.equals(preferredMusicPackage())&&!title.isEmpty();
+            mediaCaption.setText(cached?"Last played":"Now playing");
+            track.setText(cached?title:"Nothing playing");
+            artist.setText(!mediaFeedback.isEmpty()?mediaFeedback:MediaAccess.instance==null?"Enable music access":cached?"Press Play to resume":appLabel(preferredMusicPackage())+" · press Play");
+            playIcon.kind("play");
         }else try{
-            MediaMetadata meta=controller.getMetadata();String title=meta==null?null:meta.getString(MediaMetadata.METADATA_KEY_TITLE);String a=meta==null?null:meta.getString(MediaMetadata.METADATA_KEY_ARTIST);
-            track.setText(title==null||title.isEmpty()?"Music player":title);artist.setText(a==null||a.isEmpty()?appLabel(controller.getPackageName()):a);PlaybackState state=controller.getPlaybackState();playIcon.kind(state!=null&&state.getState()==PlaybackState.STATE_PLAYING?"pause":"play");
-        }catch(RuntimeException e){controller=null;track.setText("Music player unavailable");artist.setText("Open music player");playIcon.kind("play");}
+            MediaMetadata meta=controller.getMetadata();String title=meta==null?null:meta.getString(MediaMetadata.METADATA_KEY_TITLE);String name=meta==null?null:meta.getString(MediaMetadata.METADATA_KEY_ARTIST);
+            String pkg=controller.getPackageName(),displayArtist=TextUtils.isEmpty(name)?appLabel(pkg):name;
+            PlaybackState state=controller.getPlaybackState();boolean playing=MediaResume.playing(state),starting=MediaResume.starting(state)&&!playing;
+            if(playing)rememberMedia(pkg,title,displayArtist);
+            mediaCaption.setText(starting?"Buffering…":playing?"Now playing":"Paused");
+            track.setText(TextUtils.isEmpty(title)?appLabel(pkg):title);
+            artist.setText(mediaFeedback.isEmpty()?displayArtist:mediaFeedback);
+            playIcon.kind(playing||starting?"pause":"play");
+        }catch(RuntimeException e){
+            controller=null;mediaCaption.setText("Now playing");track.setText("Music player unavailable");artist.setText("Open music player");playIcon.kind("play");
+        }
         refreshMute();
     }
+    private void reconcileMediaNow(){
+        if(active&&!destroyed&&page.equals("home")&&mediaMonitor!=null)mediaMonitor.refresh();
+    }
+    private void reconcileSoon(){
+        ui.removeCallbacks(reconcileMedia);
+        ui.postDelayed(reconcileMedia,300);ui.postDelayed(reconcileMedia,1200);
+    }
+    private void feedback(String message){
+        mediaFeedback=message;ui.removeCallbacks(clearMediaFeedback);refreshMedia();
+        ui.postDelayed(clearMediaFeedback,1800);
+    }
     private void transport(String action){
+        if(resumeAttempt!=null){toast("Starting music player…");return;}
+        ensureMediaListening();
         controller=selectMedia();
         if(controller!=null)try{
             MediaController.TransportControls c=controller.getTransportControls();
-            if(action.equals("prev"))c.skipToPrevious();else if(action.equals("next"))c.skipToNext();else{PlaybackState s=controller.getPlaybackState();if(s!=null&&s.getState()==PlaybackState.STATE_PLAYING)c.pause();else c.play();}
-            ui.postDelayed(()->{if(active&&page.equals("home"))refreshMedia();},350);return;
+            if(action.equals("prev")){c.skipToPrevious();feedback("Previous track…");}
+            else if(action.equals("next")){c.skipToNext();feedback("Next track…");}
+            else{
+                PlaybackState state=controller.getPlaybackState();
+                if(MediaResume.starting(state)){c.pause();feedback("Pausing…");}
+                else{startResume(controller.getPackageName(),controller);return;}
+            }
+            // Immediate visual acknowledgment; actual state follows callbacks, with bounded reconciliation for OEMs.
+            reconcileSoon();return;
         }catch(RuntimeException ignored){}
         if(MediaAccess.instance==null){new AlertDialog.Builder(this).setTitle("Music controls").setMessage("Enable optional notification access for playback controls and song details.")
-            .setPositiveButton("Enable",(d,i)->notificationPermission()).setNeutralButton("Open music",(d,i)->launchShortcut(MUSIC)).setNegativeButton("Cancel",null).show();}
-        else launchShortcut(MUSIC);
+            .setPositiveButton("Enable",(d,i)->notificationPermission()).setNeutralButton("Open music",(d,i)->openPreferredPlayer(preferredMusicPackage())).setNegativeButton("Cancel",null).show();return;}
+        if(!action.equals("toggle")){toast("Press Play to start the music player");return;}
+        startResume(preferredMusicPackage(),null);
+    }
+    private void startResume(String pkg,MediaController existing){
+        resumePackage=pkg;
+        resumeAttempt=new MediaResume(this,ui,pkg,started->{
+            resumeAttempt=null;resumePackage="";
+            if(!active||destroyed||!page.equals("home"))return;
+            if(started){mediaFeedback="";refreshMedia();}
+            else{refreshMedia();toast("Resume unavailable · opening player");openPreferredPlayer(pkg);}
+        });
+        refreshMedia();if(resumeAttempt!=null)resumeAttempt.start(existing);
+        reconcileSoon();
     }
     private void updateClockAndWeather(){
         Date now=new Date();boolean mode24=android.text.format.DateFormat.is24HourFormat(this);

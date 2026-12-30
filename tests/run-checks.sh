@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 if command -v javac >/dev/null; then J=(javac); else J=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 "${J[@]}" -d "$tmp" tests/SourceCheck.java
 java -cp "$tmp" SourceCheck app/src/main/java
-"${J[@]}" -source 8 -target 8 -Xlint:-options -d "$tmp" app/src/main/java/com/drivelite/launcher/DashboardLogic.java app/src/main/java/com/drivelite/launcher/UpdatePolicy.java tests/LogicTest.java
+"${J[@]}" -source 8 -target 8 -Xlint:-options -d "$tmp" app/src/main/java/com/drivelite/launcher/DashboardLogic.java app/src/main/java/com/drivelite/launcher/UpdatePolicy.java app/src/main/java/com/drivelite/launcher/MediaPolicy.java tests/LogicTest.java
 java -cp "$tmp" com.drivelite.launcher.LogicTest
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
@@ -36,9 +36,19 @@ filters=[{c.attrib[ns+"name"] for c in f.findall("category")} for f in a.findall
 assert any("android.intent.category.HOME" in cats and "android.intent.category.DEFAULT" in cats for cats in filters)
 assert any("android.intent.category.LAUNCHER" in cats for cats in filters)
 assert "minSdk 21" in Path("app/build.gradle").read_text()
-assert "versionName '0.2'" in Path("app/build.gradle").read_text()
-assert "versionCode 2" in Path("app/build.gradle").read_text()
+assert "versionName '0.3'" in Path("app/build.gradle").read_text()
+assert "versionCode 3" in Path("app/build.gradle").read_text()
 main=Path("app/src/main/java/com/drivelite/launcher/MainActivity.java").read_text()
 assert "showPanel(" not in main and "refreshNotifications(" not in main
-print(f"PASS: {len(files)} XML files, HOME/LAUNCHER filters, minimum SDK and permission checks")
+assert "SYSTEM_UI_FLAG_IMMERSIVE_STICKY" in main and "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in main
+more=main[main.index("private void showMore("):main.index("private Set<String> hiddenApps(")]
+assert 'item(list,"folder","File Manager"' not in more and 'item(list,"apps","Hidden apps"' not in more
+assert 'Checking for update…' in main and "ProgressBar progress" in main
+assert 'MediaPolicy.defaultMediaPackage(key)' in main and "migrateMediaShortcuts()" in main
+monitor=Path("app/src/main/java/com/drivelite/launcher/MediaMonitor.java").read_text()
+assert "onMetadataChanged" in monitor and "onPlaybackStateChanged" in monitor and "removeOnActiveSessionsChangedListener" in monitor
+resume=Path("app/src/main/java/com/drivelite/launcher/MediaResume.java").read_text()
+assert "setPackage(pkg)" in resume and "setComponent(" in resume and "KEYCODE_MEDIA_PLAY" in resume
+assert "dispatchMediaKeyEvent" not in resume and "RECEIVE_BOOT_COMPLETED" not in perms
+print(f"PASS: {len(files)} XML files, HOME/LAUNCHER, permissions, fullscreen, drawer, media listeners, scoped resume and updater checks")
 PY

@@ -1,18 +1,27 @@
-# DriveLite v0.2 — test report
+# DriveLite v0.3 — test report
 
-## Verified
+## Verified in the build environment
 
-- JDK Java 8 syntax parse: 8 source files.
-- 53 JVM assertions: date, time, theme, weather, media volume, separate daytime/nighttime screensaver brightness, numerical release versions, strict asset naming, URL, size and SHA-256 rules.
-- XML, permission, private installer-provider and no custom notification panel checks.
+- Java 8 syntax parsing: 11 Android source files.
+- 67 JVM assertions: existing clock/date/weather/theme/volume/update rules, v0.3 release eligibility, media-shortcut defaults/migration and media-session preference policy.
+- XML, permissions, launcher filters, version, fullscreen, drawer, native media listener and scoped-resume source checks.
 - Official Android SDK 35 AAPT2 resource linking, Java compilation, D8 (min API 21), APK alignment and signature verification passed.
-- The v0.1 and v0.2 signing certificate SHA-256 values match exactly.
-- Package: com.drivelite.launcher, version 0.2, version code 2, min SDK 21, target SDK 34.
-- APK size: 115,189 bytes; SHA-256: 1b517080313181225a9c7231dba485a189489ea83db51fe4cd6b92cdba4ef24c.
-- No native libraries bundled. No background update service.
+- v0.2 and v0.3 signing certificate SHA-256 values match: `76c8f3ce8f52551443e35955dac118677b698bbd2fa0dc9127bbb18ff38c8f5c`.
+- Package `com.drivelite.launcher`, version 0.3, code 3, min SDK 21, target SDK 34.
+- APK size: 131,573 bytes (129 KiB); SHA-256: `b92112afb5125b345d7fefccaed21a3ee65948e57929065c3c1a3a1c1cf3b956`.
+- No native libraries, embedded images, third-party dependencies, boot receiver, automated update service or new privileged permissions. The permanent download and versioned APK are byte-for-byte identical.
 
-## Physical unit testing pending
+## On-device checklist (not yet verified for v0.3)
 
-v0.1 worked on the user's stereo. v0.2 has not yet run on it. Verify actual native shade behavior, Wi-Fi/Bluetooth direct switching and fallback, location settings, brightness in sunlight, and Android package installer permissions. The updater is manual and must reject mismatched packages/signatures/digests; the full in-app update path can only be verified with a newer signed release on the actual device. RAM use and OEM-specific behavior are not claimed.
+The owner confirmed v0.2 runs on the AC8227L stereo, with a persistent OEM bar, duplicate drawer rows and music metadata delay. v0.3 implements changes in response. System bar auto-hide behavior, cold player resume, callback timing and the app installer depend on the firmware and exact installed media player. No emulator or physical unit is attached to this build environment.
 
-Use v0.2 over v0.1 without uninstalling; the signing key matches. If an OEM installer rejects it, send the exact error. CI-generated artifacts use a separate debug key; use the released signed APK for installation.
+1. From installed v0.2, choose Settings → Software update → Download & install. Confirm Android's install permission and installer prompts. Do not uninstall.
+2. Verify v0.3 in Device information/Software update, check that existing weather, theme, hidden apps and other settings survived.
+3. Swipe from the screen edge; confirm the native bar appears temporarily and auto-hides. If OEM firmware interferes, Settings → System bars → Always visible.
+4. More shows installed apps only; File Manager is a normal app. Hidden apps management is in Settings.
+5. Music opens Metrolist and Videos opens NewPipe. Play a song, return to Home, test Play/Pause and Next/Previous, and observe icon/metadata reaction.
+6. Cold-start, press Play from Home and observe whether Metrolist restores its queue. If it cannot, DriveLite should open the player. No playback is started merely by booting.
+7. Open Software update in v0.3; verify the progress dialog and up-to-date result. The distinct progress popup is a v0.3 feature, not present in the installed v0.2.
+8. Check real memory and CPU usage on the head unit. No numeric RAM or latency claim is made.
+
+Use the released signed APK for upgrades; CI debug artifacts have a different signer.
