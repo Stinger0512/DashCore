@@ -9,7 +9,7 @@ DashCore (formerly RoadDeck and DriveLite) is a lightweight Android home screen 
 
 Built with native Android views and Java, DashCore has no embedded browser, music streaming engine, navigation SDK, ads, analytics, or heavy animation engine. The app supports Android 5.0 (API 21) and newer; individual integrations depend on the actual Android version, OEM firmware and installed apps. The v0.6.3 APK is only 88.53 KiB (90,653 bytes). This is the download size, not a RAM measurement.
 
-[Download APK](#download) · [Screenshots](#interface-previews) · [Installation guide](docs/INSTALLATION.md) · [Device compatibility](#lightweight-design-and-compatibility) · [Report an issue](https://github.com/Stinger0512/DashCore/issues)
+[Official website](https://stinger0512.github.io/DashCore/) · [Download APK](#download) · [Screenshots](#interface-previews) · [Installation guide](docs/INSTALLATION.md) · [Device compatibility](#lightweight-design-and-compatibility) · [Report an issue](https://github.com/Stinger0512/DashCore/issues)
 
 ## Download
 
