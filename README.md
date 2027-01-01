@@ -9,20 +9,20 @@ DashCore (formerly RoadDeck and DriveLite) is designed around a simple landscape
 
 ## Download
 
-**[Download DashCore v0.5.1 APK](https://github.com/Stinger0512/DriveLite/releases/download/v0.5.1/DashCore-v0.5.1.apk)** · **68.53 KiB** (70,173 bytes)
+**[Download DashCore v0.5.1 APK](https://github.com/Stinger0512/DashCore/releases/download/v0.5.1/DashCore-v0.5.1.apk)** · **68.53 KiB** (70,173 bytes)
 
-[Latest release](https://github.com/Stinger0512/DriveLite/releases/latest) · [Release history](https://github.com/Stinger0512/DriveLite/releases) · [Checksums](downloads/SHA256SUMS) · [Patch verification](docs/TEST-REPORT-v0.5.1.md)
+[Latest release](https://github.com/Stinger0512/DashCore/releases/latest) · [Release history](https://github.com/Stinger0512/DashCore/releases) · [Checksums](downloads/SHA256SUMS) · [Patch verification](docs/TEST-REPORT-v0.5.1.md)
 
-From RoadDeck v0.5: open Settings → Software update, approve the download, and install over the existing app. No uninstall or data reset is required. The permanent [direct download](https://github.com/Stinger0512/DriveLite/raw/refs/heads/main/downloads/DriveLite-latest.apk) is identical to the signed patch. The names `RoadDeck-v0.5.1.apk` and `DriveLite-v0.5.1-test.apk` are byte-identical compatibility aliases for earlier update clients; the patch is a stable release, not a test build.
+From RoadDeck v0.5 or older: use the official signed APK above if the legacy in-app update check no longer works after the repository rename. Install over the existing app; no uninstall or data reset is required. The permanent [direct download](https://github.com/Stinger0512/DashCore/raw/refs/heads/main/downloads/DriveLite-latest.apk) is identical to the signed patch. The names `RoadDeck-v0.5.1.apk` and `DriveLite-v0.5.1-test.apk` are byte-identical compatibility aliases for earlier update clients; the patch is a stable release, not a test build.
 
 ## v0.5.1 migration patch
 
 - App branding is now **DashCore**; the same compact vector icon uses a D monogram.
-- The updater supports both the current DriveLite repository and the future DashCore address, with exact asset, checksum, package and signer validation.
+- The updater supports both the canonical DashCore repository and the legacy DriveLite address, with exact asset, checksum, package and signer validation.
 - Existing dashboard, features, preferences, package ID and signing certificate are retained. No new runtime libraries, permissions, background services or RAM diagnostics.
 - [Patch notes and staged migration checklist](docs/PATCH-NOTES-v0.5.1.md) · [Patch verification](docs/TEST-REPORT-v0.5.1.md).
 
-**Repository rename is intentionally deferred.** The project remains at `Stinger0512/DriveLite` until the owner confirms the installed v0.5 → v0.5.1 update. Older APKs that miss this migration may require a manual same-signer update after rename.
+**Repository migration completed on 1 January 2027.** After the owner reported installing v0.5.1 and confirmed it works, the existing repository was renamed from `Stinger0512/DriveLite` to `Stinger0512/DashCore`. The repository ID and release assets are unchanged; the old API paths return permanent redirects. Older APKs that miss this migration may require a manual same-signer update. Post-rename device update checking is still pending.
 
 ## Dashboard
 
@@ -74,7 +74,7 @@ Enable optional Music controls access in this selector to use Home's playback co
 3. When Android completes an update of DashCore, an unlocked and interactive Android 5–9 device attempts one relaunch if DashCore is default Home **or** Startup assist is enabled. This does not try to wake a sleeping device. Android 10+ and OEM launch restrictions may prevent automatic opening. Press Home or open the app manually if necessary.
 4. Settings → Device information shows the OS API, resolved Home and last boot/update result. Retain the OEM launcher; physical Home routing and ACC sleep behavior depend on firmware.
 
-Updates are checked on demand against stable GitHub releases, preferring the future DashCore repository address with the current DriveLite address as a fallback on request failure. The updater validates HTTPS hosts, exact release asset name/URL, size, SHA-256, package name, version and matching app signature. Installation remains user-approved. Do not use CI debug APKs for upgrades: they have an independent signer. The v0.5.1 patch is non-debuggable but retains the existing development signing certificate for installed-user compatibility.
+Updates are checked on demand against stable GitHub releases, preferring the canonical DashCore repository address with the legacy DriveLite address as a fallback on request failure. The updater validates HTTPS hosts, exact release asset name/URL, size, SHA-256, package name, version and matching app signature. Installation remains user-approved. Do not use CI debug APKs for upgrades: they have an independent signer. The v0.5.1 patch is non-debuggable but retains the existing development signing certificate for installed-user compatibility.
 
 ## Weather and display
 
@@ -105,9 +105,9 @@ The CI build produces an independently signed debug artifact. The distributed v0
 
 ## Known issues & verification
 
-The owner tested earlier v0.1–v0.4 versions on an AC8227L stereo. v0.5 passed 102 logic assertions; v0.5.1 passes 133 logic assertions, including both repository paths and migration fallback, and the unmodified v0.5 policy accepts the patch compatibility aliases. Both builds passed source/manifest checks, Android compilation and APK signing/verification. Owner-provided v0.5 photos verify light/dark dashboard rendering, a custom header, the screensaver, the More app drawer and a 16 MB cached-process reading on the real head unit. Physical v0.5.1 installation, post-rename live update checking, live music playback, ACC/full-boot Home routing, update relaunch and foreground RAM still require explicit functional verification. OEM firmware, notification access and external media APIs determine the reliability of integration. Screensaver timing and window-level brightness can vary on vendor firmware. Use video, browser, settings and app selection while safely parked.
+The owner tested earlier v0.1–v0.4 versions on an AC8227L stereo. v0.5 passed 102 logic assertions; v0.5.1 passes 133 logic assertions, including both repository paths and migration fallback, and the unmodified v0.5 policy accepts the patch compatibility aliases. Both builds passed source/manifest checks, Android compilation and APK signing/verification. Owner-provided v0.5 photos verify light/dark dashboard rendering, a custom header, the screensaver, the More app drawer and a 16 MB cached-process reading on the real head unit. The owner reported successfully updating to v0.5.1 and that the launcher works on the physical stereo. The repository rename and new stable release metadata are verified; the post-rename in-app update check, retained settings, live music playback, ACC/full-boot Home routing, update relaunch and foreground RAM still require explicit functional verification. OEM firmware, notification access and external media APIs determine the reliability of integration. Screensaver timing and window-level brightness can vary on vendor firmware. Use video, browser, settings and app selection while safely parked.
 
-[v0.5.1 patch verification](docs/TEST-REPORT-v0.5.1.md) · [Historical v0.5 physical verification](docs/TEST-REPORT.md) · [Report an issue](https://github.com/Stinger0512/DriveLite/issues)
+[v0.5.1 patch verification](docs/TEST-REPORT-v0.5.1.md) · [Historical v0.5 physical verification](docs/TEST-REPORT.md) · [Report an issue](https://github.com/Stinger0512/DashCore/issues)
 
 ## Credits, licenses & privacy
 

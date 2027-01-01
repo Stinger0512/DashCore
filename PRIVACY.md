@@ -31,4 +31,4 @@ Permission access can be revoked in Android Settings. DashCore's MIT software li
 
 ## Contact
 
-Report privacy concerns through the [DashCore GitHub issues page](https://github.com/Stinger0512/DriveLite/issues). Avoid posting logs containing device identifiers, precise location or personal data publicly.
+Report privacy concerns through the [DashCore GitHub issues page](https://github.com/Stinger0512/DashCore/issues). Avoid posting logs containing device identifiers, precise location or personal data publicly.

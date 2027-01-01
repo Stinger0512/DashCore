@@ -1,6 +1,6 @@
 # DashCore v0.5.1 — Migration patch verification
 
-**Build verification:** 1 January 2027 · **Physical verification:** pending
+**Build verification:** 1 January 2027 · **Physical verification:** owner-reported installation and basic operation confirmed; detailed checks pending
 
 ## Completed local tests
 
@@ -15,20 +15,23 @@
 
 ## GitHub release verification
 
-- [GitHub Actions run 53088603108](https://github.com/Stinger0512/DriveLite/actions/runs/53088603108) completed successfully, including the independent Android build, APK signature/badging checks and release publication.
-- [v0.5.1](https://github.com/Stinger0512/DriveLite/releases/tag/v0.5.1) is the latest stable release (not a draft or prerelease). Release commit: `37097da5c72ecb63bf22908605fd8c7f675b7749`.
-- GitHub release metadata confirms all three uploaded assets are 70,173 bytes with SHA-256 `624541a19260b3c99bdf3ea727e68e922c4eb22dfadcc6822656d2f1a88bf89e`, and the RoadDeck alias has the exact pre-rename URL recognized by v0.5.
-- This verifies the live release metadata, not installation on the stereo.
+- [GitHub Actions run 53088603108](https://github.com/Stinger0512/DashCore/actions/runs/53088603108) completed successfully, including the independent Android build, APK signature/badging checks and release publication.
+- [v0.5.1](https://github.com/Stinger0512/DashCore/releases/tag/v0.5.1) is the latest stable release (not a draft or prerelease). Release commit: `37097da5c72ecb63bf22908605fd8c7f675b7749`.
+- GitHub release metadata confirms all three uploaded assets are 70,173 bytes with SHA-256 `624541a19260b3c99bdf3ea727e68e922c4eb22dfadcc6822656d2f1a88bf89e`, and before the rename the RoadDeck alias had the exact URL recognized by v0.5.
+- After owner confirmation of a successful v0.5.1 update and normal operation, the existing public repository was renamed to `Stinger0512/DashCore` (repository ID `1517623012`, unchanged) on 1 January 2027.
+- The canonical `/repos/Stinger0512/DashCore/releases/latest` API reports the same stable release and all three exact new download URLs, with unchanged size and SHA-256 digests. The legacy repository and latest-release API endpoints returned permanent redirects to the same repository ID.
+- Repository description and 11 relevant search topics were saved. No APK rebuild or new release was made.
+- These checks verify live GitHub metadata, not detailed on-device behavior or a new download of the APK bytes after rename.
 
-## Pending physical and migration checks
+## Physical and migration checks
 
-- [ ] While parked, run Settings → Software update on RoadDeck v0.5; install the official patch without uninstalling.
-- [ ] Confirm DashCore appears in Android, version 0.5.1, retained settings, Home/ACC behavior and media access.
+- [x] Owner reported successfully updating the app to v0.5.1 and confirmed normal operation before rename. Exact selected asset and retained settings not independently confirmed.
+- [ ] Confirm retained settings, Home/ACC behavior and media access in detail.
 - [ ] Confirm installed patch can check for updates under the old repository name.
-- [ ] Only after owner approval rename the existing repository to DashCore; check actual primary API, exact asset URLs and old redirects.
+- [x] Owner approved rename; same repository renamed to DashCore. New latest-release API, asset URL metadata and old API redirects verified.
 - [ ] Check updates on device after rename and verify the next real release when available.
 - [ ] Optional real-device RAM measurement separate from APK size; the earlier v0.5 cached background observation was 16 MB. No v0.5.1 device RAM ceiling or runtime performance has been established.
 
-The simulated endpoint tests and compiled APK verification are not an end-to-end installation or actual post-rename test. No physical stereo or emulator was attached to this build environment.
+The simulated endpoint tests and compiled APK verification are not an end-to-end test on this head unit. Owner feedback confirms installation and basic operation; no physical stereo or emulator was attached to the build environment. Post-rename in-app testing is still pending.
 
 [Original v0.5 physical verification and photos](TEST-REPORT.md) · [Patch notes](PATCH-NOTES-v0.5.1.md)
