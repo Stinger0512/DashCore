@@ -65,6 +65,39 @@ public final class LogicTest {
         check(!UpdatePolicy.trustedAsset(tag,asset,url,0,digest),"reject empty APK");
         check(UpdatePolicy.digestMatches(digest,hex),"matching checksum");
         check(!UpdatePolicy.digestMatches(digest,hex.replace('8','9')),"wrong checksum");
+        check(JancarPolicy.selected(true,"com.jancar.music"),"Jancar bridge only when factory offline source selected");
+        check(!JancarPolicy.selected(false,"com.jancar.music"),"never use Jancar while online selected");
+        check(!JancarPolicy.selected(true,"com.metrolist.music"),"other player remains standard");
+        check(!JancarPolicy.selected(true,"com.jancar.music.fake"),"no partial package match");
+        check(JancarPolicy.command(0,3,"toggle")==16,"playing factory track pauses explicitly");
+        check(JancarPolicy.command(0,2,"toggle")==15,"paused factory track resumes explicitly");
+        check(JancarPolicy.command(0,1,"toggle")==15,"stopped factory track starts explicitly");
+        check(JancarPolicy.command(0,3,"prev")==18,"factory previous");
+        check(JancarPolicy.command(0,3,"next")==19,"factory next");
+        check(JancarPolicy.command(0,-1,"toggle")==-1,"unknown playback state must not send toggle");
+        check(JancarPolicy.command(0,99,"next")==-1,"invalid playback state must not control");
+        check(JancarPolicy.command(0,3,"invalid")==-1,"unknown action refused");
+        for(int source:new int[]{-1,1,2,7,20,99,Integer.MIN_VALUE})
+            for(String action:new String[]{"toggle","prev","next"})
+                check(JancarPolicy.command(source,3,action)==-1,"no transport for another source "+source+" "+action);
+        check(UpdatePolicy.newer("v0.6.2","0.6.1"),"latest preview can upgrade installed test");
+        String listenerPkg="com.drivelite.launcher",listenerClass=listenerPkg+".MediaAccess";
+        check(MediaPolicy.enabledListener(listenerPkg+"/.MediaAccess",listenerPkg,listenerClass),"legacy short listener component");
+        check(MediaPolicy.enabledListener("other.app/.Listener:"+listenerPkg+"/"+listenerClass,listenerPkg,listenerClass),"full listener component");
+        check(!MediaPolicy.enabledListener(listenerPkg+"/.AnotherService",listenerPkg,listenerClass),"different service cannot grant access");
+        check(!MediaPolicy.enabledListener("evil."+listenerPkg+"/.MediaAccess",listenerPkg,listenerClass),"no partial package match");
+        check(!MediaPolicy.enabledListener(null,listenerPkg,listenerClass),"no enabled listener");
+        check(MediaPolicy.accessState(true,false,false)==MediaPolicy.ACCESS_GRANTED,"official grant independent of connection");
+        check(MediaPolicy.accessState(false,true,true)==MediaPolicy.ACCESS_GRANTED,"legacy firmware positive setting fallback");
+        check(MediaPolicy.accessState(null,true,true)==MediaPolicy.ACCESS_GRANTED,"old Android grant");
+        check(MediaPolicy.accessState(false,true,false)==MediaPolicy.ACCESS_DENIED,"confirmed denial");
+        check(MediaPolicy.accessState(null,false,false)==MediaPolicy.ACCESS_UNKNOWN,"unreadable access not denial");
+        check(!MediaPolicy.promptForAccess(MediaPolicy.ACCESS_GRANTED,false),"regression: granted but disconnected must not prompt");
+        check(!MediaPolicy.promptForAccess(MediaPolicy.ACCESS_UNKNOWN,false),"unknown state is not confirmed denial");
+        check(!MediaPolicy.promptForAccess(MediaPolicy.ACCESS_DENIED,true),"working session does not prompt");
+        check(MediaPolicy.promptForAccess(MediaPolicy.ACCESS_DENIED,false),"request genuinely missing access");
+        check(UpdatePolicy.newer("v0.6.1","0.6"),"v0.6 updater accepts patch tag");
+        check(UpdatePolicy.trustedAsset("v0.6.1","DashCore-v0.6.1.apk","https://github.com/Stinger0512/DashCore/releases/download/v0.6.1/DashCore-v0.6.1.apk",81300,digest),"patch asset compatible");
         check(MediaPolicy.defaultMediaPackage("music").equals(MediaPolicy.METROLIST),"music defaults to Metrolist");
         check(MediaPolicy.defaultMediaPackage("video").equals(MediaPolicy.NEWPIPE),"videos default to NewPipe");
         check(MediaPolicy.legacyDefault("music",MediaPolicy.NEWPIPE),"replace obsolete music mapping");
@@ -200,6 +233,25 @@ public final class LogicTest {
         check(!EssentialPolicy.viaRedirect(new java.net.URL("https://res.viayoo.com@evil.test/via-release.apk")),"reject userinfo spoofing");
         check(!EssentialPolicy.viaRedirect(new java.net.URL("https://res.viayoo.com:8443/via-release.apk")),"reject port override");
         check(!EssentialPolicy.viaRedirect(new java.net.URL("https://res.viayoo.com/via-release.apk#x")),"reject fragment");
+        check(MusicCompatibility.rating(0)==MusicCompatibility.NONE,"no claimed compatibility without evidence");
+        int full=MusicCompatibility.capabilities(true,true,true,true,true,true);
+        check(full==MusicCompatibility.COMPLETE&&MusicCompatibility.rating(full)==MusicCompatibility.READY,"all six capabilities");
+        for(int bit:new int[]{1,2,4,8,16,32}){
+            check(MusicCompatibility.rating(full&~bit)==MusicCompatibility.PARTIAL,"missing individual capability "+bit);
+            check(!MusicCompatibility.has(full&~bit,bit),"missing capability not advertised "+bit);
+        }
+        check(!MusicCompatibility.has(MusicCompatibility.PLAY,MusicCompatibility.PLAY|MusicCompatibility.PAUSE),"play alone is incomplete transport");
+        check(MusicCompatibility.has(full,MusicCompatibility.PREVIOUS|MusicCompatibility.NEXT),"both skip actions");
+        check(EssentialPolicy.App.VANILLA.minApi==26,"Vanilla release Android 8+");
+        check(EssentialPolicy.App.VANILLA.pkg.equals("ch.blinkenlights.android.vanilla"),"exact Vanilla package");
+        check(EssentialPolicy.App.VANILLA.source().equals(EssentialPolicy.VANILLA_URL),"official pinned F-Droid release");
+        check(EssentialPolicy.VANILLA_SHA.matches("sha256:[0-9a-f]{64}")&&EssentialPolicy.VANILLA_SIZE==3712830,"pinned APK digest and length");
+        check(EssentialPolicy.vanillaDownload(new java.net.URL(EssentialPolicy.VANILLA_URL)),"allow exact pinned official URL");
+        for(String bad:new String[]{EssentialPolicy.VANILLA_URL.replace("https:","http:"),EssentialPolicy.VANILLA_URL.replace("f-droid.org","evil.test"),EssentialPolicy.VANILLA_URL+"?x=1",EssentialPolicy.VANILLA_URL+"#x",EssentialPolicy.VANILLA_URL.replace("13200","13101"),EssentialPolicy.VANILLA_URL.replace("f-droid.org","f-droid.org:8443"),EssentialPolicy.VANILLA_URL.replace("f-droid.org","f-droid.org@evil.test")})
+            check(!EssentialPolicy.vanillaDownload(new java.net.URL(bad)),"reject non-pinned URL "+bad);
+        check(MediaPolicy.likelyOfflineLabel("Vanilla Music"),"Vanilla appears in filtered offline chooser");
+        check(UpdatePolicy.newer("v0.6.3","v0.6.2"),"stable version upgrades preview");
+        check(UpdatePolicy.assetName("v0.6.3").equals("DashCore-v0.6.3.apk"),"stable canonical release asset");
         System.out.println("PASS: "+n+" dashboard logic assertions");
     }
 }

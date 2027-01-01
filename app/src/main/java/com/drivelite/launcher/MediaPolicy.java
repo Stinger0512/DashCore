@@ -2,6 +2,24 @@ package com.drivelite.launcher;
 
 /** Testable selection/migration policy; no Android or media dependencies. */
 final class MediaPolicy {
+    static final int ACCESS_UNKNOWN=-1, ACCESS_DENIED=0, ACCESS_GRANTED=1;
+    /** Older head units store enabled listeners as colon-separated flattened components. */
+    static boolean enabledListener(String enabled,String pkg,String cls) {
+        if(enabled==null||pkg==null||cls==null)return false;
+        String full=pkg+"/"+cls;
+        String shortName=cls.startsWith(pkg+".")?pkg+"/"+cls.substring(pkg.length()):full;
+        for(String component:enabled.split(":"))
+            if(full.equals(component)||shortName.equals(component))return true;
+        return false;
+    }
+    static int accessState(Boolean platformGranted,boolean settingsReadable,boolean listed) {
+        if(Boolean.TRUE.equals(platformGranted)||(settingsReadable&&listed))return ACCESS_GRANTED;
+        if(Boolean.FALSE.equals(platformGranted)||settingsReadable)return ACCESS_DENIED;
+        return ACCESS_UNKNOWN;
+    }
+    static boolean promptForAccess(int state,boolean sessionsAvailable) {
+        return state==ACCESS_DENIED&&!sessionsAvailable;
+    }
     static final String METROLIST = "com.metrolist.music";
     static final String NEWPIPE = "org.schabi.newpipe";
     static String defaultMediaPackage(String key) {
@@ -19,7 +37,7 @@ final class MediaPolicy {
     }
     static boolean likelyOfflineLabel(String label) {
         String n=label==null?"":label.toLowerCase(java.util.Locale.ROOT);
-        return n.equals("music")||n.contains("music player")||n.contains("audio player")||n.equals("vlc")||n.equals("poweramp")||n.equals("musicolet")||n.equals("audioplayer")||n.equals("local music")||n.equals("offline music");
+        return n.equals("music")||n.contains("music player")||n.contains("audio player")||n.equals("vlc")||n.equals("poweramp")||n.equals("musicolet")||n.equals("audioplayer")||n.equals("vanilla music")||n.equals("local music")||n.equals("offline music");
     }
     static boolean handoffReady(boolean title, boolean queue, boolean playAction, boolean pausedOrStopped) {
         return (title || queue) && playAction && pausedOrStopped;

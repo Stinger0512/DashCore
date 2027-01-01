@@ -6,15 +6,21 @@ import java.net.URL;
 final class EssentialPolicy {
     static final long MAX_APK=96L*1024*1024;
     static final String VIA_URL="https://res.viayoo.com/v1/via-release.apk";
+    // Pinned F-Droid build; never substitute a mirror APK, newer unreviewed file or website.
+    static final String VANILLA_PKG="ch.blinkenlights.android.vanilla";
+    static final String VANILLA_URL="https://f-droid.org/repo/ch.blinkenlights.android.vanilla_13200.apk";
+    static final long VANILLA_SIZE=3712830L;
+    static final String VANILLA_SHA="sha256:0150f08387032ed3d5a5952dbe13646bff2878f01c2c9267e6dc32ecb8747003";
     enum App {
         HEADUNIT("Open Headunit (Headunit Revived)","com.andrerinas.headunitrevived","Android Auto","andreknieriem/open-headunit",21),
         NEWPIPE("NewPipe","org.schabi.newpipe","Videos","TeamNewPipe/NewPipe",23),
         METROLIST("Metrolist","com.metrolist.music","Online music","MetrolistGroup/Metrolist",24),
-        VIA("Via Browser","mark.via.gp","Lightweight browser",null,21);
+        VIA("Via Browser","mark.via.gp","Lightweight browser",null,21),
+        VANILLA("Vanilla Music",VANILLA_PKG,"Offline music · 3.5 MiB",null,26);
         final String title,pkg,role,repo;final int minApi;
         App(String title,String pkg,String role,String repo,int minApi){this.title=title;this.pkg=pkg;this.role=role;this.repo=repo;this.minApi=minApi;}
         String api(){return "https://api.github.com/repos/"+repo+(this==HEADUNIT?"/releases?per_page=10":"/releases/latest");}
-        String source(){return this==VIA?VIA_URL:"https://github.com/"+repo+"/releases";}
+        String source(){return this==VIA?VIA_URL:this==VANILLA?VANILLA_URL:"https://github.com/"+repo+"/releases";}
         String version(String tag){
             if(tag==null)return "";
             String prefix=this==HEADUNIT?"v.":"v";
@@ -35,6 +41,7 @@ final class EssentialPolicy {
                 &&size>0&&size<=MAX_APK&&digest!=null&&digest.matches("sha256:[0-9a-fA-F]{64}");
         }
     }
+    static boolean vanillaDownload(URL url){return VANILLA_URL.equals(url.toExternalForm());}
     static boolean viaRedirect(URL url){
         return "https".equalsIgnoreCase(url.getProtocol())&&"res.viayoo.com".equalsIgnoreCase(url.getHost())
             &&url.getUserInfo()==null&&(url.getPort()==-1||url.getPort()==443)&&url.getRef()==null;

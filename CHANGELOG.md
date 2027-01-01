@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.3](https://github.com/Stinger0512/DashCore/releases/tag/v0.6.3) — 2027-01-01 (stable)
+
+Includes owner-confirmed Jancar factory player integration from v0.6.2, notification-access recovery and targeted media fallback from v0.6.1, automatic capability detection for selected offline players, a user-triggered compatibility check, and Vanilla Music (separate pinned official F-Droid download) in Essential apps. No new permissions or service. 241 logic assertions passed; signed APK verified. New compatibility/installer UI and RAM still need physical verification.
+
+
 ## [0.6](https://github.com/Stinger0512/DashCore/releases/tag/v0.6) — 2027-01-01
 
 Home music Online/Offline source buttons and Settings → Essential apps. Official direct APK downloads with stable asset selection, checksum validation where published, signed package and ABI checking, Android installation confirmation. No new permissions or services. Signed build verified locally; physical testing pending.

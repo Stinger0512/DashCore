@@ -26,6 +26,7 @@ final class EssentialClient {
     }
     private static Asset resolve(EssentialPolicy.App app)throws Exception{
         if(app==EssentialPolicy.App.VIA)return new Asset(EssentialPolicy.VIA_URL,null,-1);
+        if(app==EssentialPolicy.App.VANILLA)return new Asset(EssentialPolicy.VANILLA_URL,EssentialPolicy.VANILLA_SHA,EssentialPolicy.VANILLA_SIZE);
         HttpsURLConnection connection=UpdateClient.connect(app.api(),"application/vnd.github+json");
         try(InputStream in=connection.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] buffer=new byte[4096];int count;
@@ -65,7 +66,7 @@ final class EssentialClient {
         HttpsURLConnection c=null;
         try{
             boolean via=app==EssentialPolicy.App.VIA;
-            c=via?UpdateClient.connectVia(asset.url):UpdateClient.connect(asset.url,"application/octet-stream");
+            c=via?UpdateClient.connectVia(asset.url):app==EssentialPolicy.App.VANILLA?UpdateClient.connectVanilla(asset.url):UpdateClient.connect(asset.url,"application/octet-stream");
             MessageDigest sha=MessageDigest.getInstance("SHA-256");
             long total=0;
             try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
@@ -92,6 +93,8 @@ final class EssentialClient {
         PackageInfo info=context.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(),PackageManager.GET_SIGNATURES);
         if(info==null||!app.pkg.equals(info.packageName)||info.signatures==null||info.signatures.length==0)
             throw new SecurityException("Unexpected or unsigned APK package");
+        if(app==EssentialPolicy.App.VANILLA&&(!"1.3.2".equals(info.versionName)||info.versionCode!=13200))
+            throw new SecurityException("Unexpected Vanilla release");
         if(Build.VERSION.SDK_INT>=24&&info.applicationInfo!=null&&info.applicationInfo.minSdkVersion>Build.VERSION.SDK_INT)
             throw new IOException("APK requires a newer Android version");
         // Avoid knowingly handing ARM64-only APKs to ARMv7 units, or any other ABI mismatch.

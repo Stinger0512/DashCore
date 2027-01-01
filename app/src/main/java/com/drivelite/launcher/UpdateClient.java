@@ -30,16 +30,20 @@ final class UpdateClient {
         return h.equals("github.com")||h.equals("api.github.com")||h.equals("release-assets.githubusercontent.com")||h.equals("objects.githubusercontent.com")||h.equals("github-releases.githubusercontent.com");
     }
     static HttpsURLConnection connect(String address,String accept) throws Exception {
-        return connect(address,accept,false);
+        return connect(address,accept,0);
     }
     static HttpsURLConnection connectVia(String address) throws Exception {
         if(!EssentialPolicy.VIA_URL.equals(address))throw new IOException("Unexpected Via source");
-        return connect(address,"application/octet-stream",true);
+        return connect(address,"application/octet-stream",1);
     }
-    private static HttpsURLConnection connect(String address,String accept,boolean via) throws Exception {
+    static HttpsURLConnection connectVanilla(String address) throws Exception {
+        if(!EssentialPolicy.VANILLA_URL.equals(address))throw new IOException("Unexpected Vanilla source");
+        return connect(address,"application/octet-stream",2);
+    }
+    private static HttpsURLConnection connect(String address,String accept,int source) throws Exception {
         URL url=new URL(address);
         for(int redirect=0;redirect<=5;redirect++){
-            if(!(via?EssentialPolicy.viaRedirect(url):allowed(url)))throw new IOException("Unsafe download redirect");
+            if(!(source==1?EssentialPolicy.viaRedirect(url):source==2?EssentialPolicy.vanillaDownload(url):allowed(url)))throw new IOException("Unsafe download redirect");
             HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestProperty("User-Agent","DashCore-Android");c.setRequestProperty("Accept",accept);
             int code;

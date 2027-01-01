@@ -3,19 +3,27 @@
 <img src="docs/previews/dashcore-icon.svg" width="96" alt="DashCore icon">
 
 **A lightweight, native Android car launcher.**  
-By **Shivansh Singh** · [MIT License](LICENSE) · v0.6 stable release
+By **Shivansh Singh** · [MIT License](LICENSE) · v0.6.3 stable release
 
 DashCore (formerly RoadDeck and DriveLite) is designed around a simple landscape dashboard for aftermarket Android head units, including the AC8227L / 8227L_demo family. No embedded browser, music streaming engine, navigation SDK, ads, analytics, or heavy animation engine.
 
 ## Download
 
-**[Download DashCore v0.6 APK](https://github.com/Stinger0512/DashCore/releases/download/v0.6/DashCore-v0.6.apk)** · **76.55 KiB** (78,389 bytes)
+**[Download DashCore v0.6.3 APK](https://github.com/Stinger0512/DashCore/releases/download/v0.6.3/DashCore-v0.6.3.apk)** · **88.53 KiB** (90,653 bytes)
 
-[Latest release](https://github.com/Stinger0512/DashCore/releases/latest) · [Release history](https://github.com/Stinger0512/DashCore/releases) · [Checksums](downloads/SHA256SUMS) · [v0.6 verification](docs/TEST-REPORT-v0.6.md)
+[Latest release](https://github.com/Stinger0512/DashCore/releases/latest) · [Release history](https://github.com/Stinger0512/DashCore/releases) · [Checksums](downloads/SHA256SUMS) · [v0.6.3 verification](docs/TEST-REPORT-v0.6.3.md)
 
-From DashCore v0.5.1, use Settings → Software update. From RoadDeck v0.5 or older, use the official signed APK above if the legacy in-app update check no longer works after the repository rename. Install over the existing app; no uninstall or data reset is required. The permanent [direct download](https://github.com/Stinger0512/DashCore/raw/refs/heads/main/downloads/DriveLite-latest.apk) is identical to the signed v0.6 release. The names `RoadDeck-v0.6.apk` and `DriveLite-v0.6-test.apk` are byte-identical compatibility aliases for earlier update clients; v0.6 is a stable release, not a test build.
+From DashCore v0.5.1 or later (including the v0.6.2 test), use Settings → Software update. From RoadDeck v0.5 or older, use the official signed APK above if the legacy in-app update check no longer works after the repository rename. Install over the existing app; no uninstall or data reset is required. The permanent [direct download](https://github.com/Stinger0512/DashCore/raw/refs/heads/main/downloads/DriveLite-latest.apk) is identical to the signed v0.6.3 release. The names `RoadDeck-v0.6.3.apk` and `DriveLite-v0.6.3-test.apk` are byte-identical compatibility aliases for earlier update clients; v0.6.3 is the stable release. The older v0.6.1/v0.6.2 test releases are not promoted as updates.
 
-## v0.6 — music source and essential apps
+## v0.6.3 — smarter offline music compatibility
+
+- The owner reported that the v0.6.2 Jancar test now works on the physical AC8227L stereo. Its package-specific media-only bridge for `com.jancar.music` is included in this stable release.
+- **Settings → Music player → Check offline player compatibility** examines the selected player's current Android MediaSession for song details, playback state and advertised actions. For Jancar it can show the last observed Home status. A missing session is not proof of incompatibility: start a song and return Home before checking again. Advertised actions are not proof of execution.
+- If the factory player cannot be controlled, open it directly, choose a different installed app or install **Vanilla Music** (offline, approximately 3.5 MiB, Android 8+). Essential apps downloads the pinned F-Droid 1.3.2 APK on demand, checks its SHA-256, size, version, package and ABI, then opens Android's installer. Tap the installed Vanilla Music entry to select it as the offline source. DashCore never bundles or blindly installs it.
+- No new permissions, libraries, background services, player engine, storage scanner or telemetry in DashCore. A separate player has its own memory usage and permissions. The 20 MB launcher design target is not a guaranteed ceiling.
+- [Music compatibility guide](docs/MUSIC-COMPATIBILITY.md) · [v0.6.3 verification](docs/TEST-REPORT-v0.6.3.md) · [Credits](CREDITS.md).
+
+## v0.6 — music source and essential apps (historical)
 
 Stable release approved on 1 January 2027. Existing v0.5.1 release remains available in release history.
 
@@ -73,7 +81,7 @@ See [release notes](docs/RELEASE-NOTES.md) and [changelog](CHANGELOG.md).
 | Android Auto | Headunit Revived / Open Headunit |
 | More | Installed apps and OEM File Manager |
 
-Tap **Online / Offline** in the Home music card, long-press **Music**, or open Settings → Music player to choose a source. On first offline selection, pick the installed local player (for example, the stereo's Music app). The selected source is remembered; tap Music to open it. USB and internal music files are accessed by that external player, not by DashCore. Changing offline player is available within the same selector. No other app is bundled or installed automatically.
+Tap **Online / Offline** in the Home music card, long-press **Music**, or open Settings → Music player to choose a source. On first offline selection, pick the installed local player (for example, the stereo's Music app). The selected source is remembered; tap Music to open it. USB and internal music files are accessed by that external player, not by DashCore. Changing offline player is available within the same selector. No other app is bundled or installed automatically. If a factory player lacks a working session, use the compatibility check or install Vanilla Music from Essential apps.
 
 Enable optional Music controls access in this selector to use Home's playback controls and song details. Before an explicit Home source choice, a playing media session takes priority. After selecting Online or Offline, the music card targets the selected player's session rather than an unrelated session. If a cold session is absent, the player opens and DashCore waits briefly (up to 12 seconds) for its restored queue/title and supported Play action before sending one Play command. Since DashCore cannot rebuild another app's queue, some OEM players require pressing Play within their own interface. No autoplay at boot.
 
@@ -84,7 +92,7 @@ Enable optional Music controls access in this selector to use Home's playback co
 3. When Android completes an update of DashCore, an unlocked and interactive Android 5–9 device attempts one relaunch if DashCore is default Home **or** Startup assist is enabled. This does not try to wake a sleeping device. Android 10+ and OEM launch restrictions may prevent automatic opening. Press Home or open the app manually if necessary.
 4. Settings → Device information shows the OS API, resolved Home and last boot/update result. Retain the OEM launcher; physical Home routing and ACC sleep behavior depend on firmware.
 
-Updates are checked on demand against stable GitHub releases, preferring the canonical DashCore repository address with the legacy DriveLite address as a fallback on request failure. The updater validates HTTPS hosts, exact release asset name/URL, size, SHA-256, package name, version and matching app signature. Installation remains user-approved. Do not use CI debug APKs for upgrades: they have an independent signer. The v0.6 release is non-debuggable but retains the existing development signing certificate for installed-user compatibility.
+Updates are checked on demand against stable GitHub releases, preferring the canonical DashCore repository address with the legacy DriveLite address as a fallback on request failure. The updater validates HTTPS hosts, exact release asset name/URL, size, SHA-256, package name, version and matching app signature. Installation remains user-approved. Do not use CI debug APKs for upgrades: they have an independent signer. The v0.6.3 release is non-debuggable but retains the existing development signing certificate for installed-user compatibility.
 
 ## Weather and display
 
@@ -100,7 +108,7 @@ Wi-Fi/Bluetooth direct toggles depend on Android version and privileges; restric
 - Minimum API 21 (Android 5.0); target API 34; compile SDK 35. Intended for landscape ARMv7/ARM64 or other Android-supported architectures. A real OS API matters more than the vendor's marketed Android version.
 - Foreground-only dashboard timer (aligned to minute boundary), event-driven native media controls, app drawer on demand, no album art decoding, minimal preferences and cache.
 - No new RAM diagnostics, background polling service, wake locks, CAN/OBD integration or embedded browser.
-- **16 MB observed** for RoadDeck v0.5 as a cached background process in Android Settings on the physical stereo (30 December 2026). The owner previously reported about 18 MB. This single reading is below the 20 MB design target, but is not a measurement of foreground usage, peak RAM or a guaranteed maximum. v0.5.1 and v0.6 RAM are not yet physically measured. APK download size does not measure RAM. [View the Android RAM evidence](docs/device-photos/v05-ram-cached.webp).
+- **16 MB observed** for RoadDeck v0.5 as a cached background process in Android Settings on the physical stereo (30 December 2026). The owner previously reported about 18 MB. This single reading is below the 20 MB design target, but is not a measurement of foreground usage, peak RAM or a guaranteed maximum. Newer releases, including v0.6.3, have no verified physical RAM measurement. APK download size does not measure RAM. [View the Android RAM evidence](docs/device-photos/v05-ram-cached.webp).
 
 ## Build from source
 
@@ -111,11 +119,11 @@ bash tests/run-checks.sh
 gradle :app:assembleDebug
 ```
 
-The CI build produces an independently signed debug artifact. The distributed v0.6 APK is built with Android SDK AAPT2, Java 8-compatible compilation, D8 release DEX conversion and the existing private signing key. The key is not committed. For personal builds, signing with your own certificate requires uninstalling an existing differently signed copy before installation.
+The CI build produces an independently signed debug artifact. The distributed v0.6.3 APK is built with Android SDK AAPT2, Java 8-compatible compilation, D8 release DEX conversion and the existing private signing key. The key is not committed. For personal builds, signing with your own certificate requires uninstalling an existing differently signed copy before installation.
 
 ## Known issues & verification
 
-The owner tested earlier v0.1–v0.4 versions on an AC8227L stereo. v0.5 passed 102 logic assertions; v0.5.1 passes 133 logic assertions, including both repository paths and migration fallback, and the unmodified v0.5 policy accepts the patch compatibility aliases. Both builds passed source/manifest checks, Android compilation and APK signing/verification. Owner-provided v0.5 photos verify light/dark dashboard rendering, a custom header, the screensaver, the More app drawer and a 16 MB cached-process reading on the real head unit. The owner reported successfully updating to v0.5.1 and that the launcher works on the physical stereo. The repository rename and the owner's post-rename v0.5.1 in-app update check are verified. v0.6 passed 160 logic assertions, source/manifest checks, Android compile and signing verification. The unmodified installed v0.5.1 update policy recognizes v0.6's exact canonical asset and both compatibility aliases. Physical installation, the added music source controls and Essential apps download/installer flow, retained settings, ACC/full-boot Home routing, update relaunch and foreground RAM remain pending for v0.6. OEM firmware, notification access and external media APIs determine the reliability of integration. Screensaver timing and window-level brightness can vary on vendor firmware. Use video, browser, settings and app selection while safely parked.
+The owner tested earlier v0.1–v0.4 versions on an AC8227L stereo. v0.5 passed 102 logic assertions; v0.5.1 passes 133 logic assertions, including both repository paths and migration fallback, and the unmodified v0.5 policy accepts the patch compatibility aliases. Both builds passed source/manifest checks, Android compilation and APK signing/verification. Owner-provided v0.5 photos verify light/dark dashboard rendering, a custom header, the screensaver, the More app drawer and a 16 MB cached-process reading on the real head unit. The owner reported successfully updating to v0.5.1 and that the launcher works on the physical stereo. The repository rename and the owner's post-rename v0.5.1 in-app update check are verified. v0.6 passed 160 logic assertions, source/manifest checks, Android compile and signing verification. The unmodified installed v0.5.1 update policy recognizes v0.6's exact canonical asset and both compatibility aliases. The owner subsequently tested v0.6.1 and v0.6.2; online controls worked, and the owner confirmed the Jancar integration worked in v0.6.2. The final v0.6.3 adds a compatibility report and a standalone recommended player. Its new installer/check UI, alternative-player playback, update relaunch and foreground RAM still require physical verification. OEM firmware, notification access and external media APIs determine the reliability of integration. Screensaver timing and window-level brightness can vary on vendor firmware. Use video, browser, settings and app selection while safely parked.
 
 [v0.6 verification](docs/TEST-REPORT-v0.6.md) · [v0.5.1 patch verification](docs/TEST-REPORT-v0.5.1.md) · [Historical v0.5 physical verification](docs/TEST-REPORT.md) · [Report an issue](https://github.com/Stinger0512/DashCore/issues)
 
@@ -123,7 +131,7 @@ The owner tested earlier v0.1–v0.4 versions on an AC8227L stereo. v0.5 passed 
 
 **Copyright © 2026 Shivansh Singh.** DashCore's original software is under the [MIT License](LICENSE), also included inside the APK.
 
-Thanks to MetrolistGroup, TeamNewPipe, Google Maps / Google LLC, Via Browser / Tu Yafeng, Open Headunit / André Rinas and the original headunit contributors, Open-Meteo, GeoNames, Android and the respective OEM music player developers. These apps and services are independent and retain their own terms and licenses.
+Thanks to Vanilla Music / Kanedias and contributors, F-Droid, MetrolistGroup, TeamNewPipe, Google Maps / Google LLC, Via Browser / Tu Yafeng, Open Headunit / André Rinas and the original headunit contributors, Open-Meteo, GeoNames, Android and the respective OEM music player developers. These apps and services are independent and retain their own terms and licenses.
 
 - [Complete credits and upstream license links](CREDITS.md)
 - [Privacy policy](PRIVACY.md)
