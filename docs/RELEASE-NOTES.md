@@ -1,6 +1,7 @@
 # DashCore v0.6 — Music Source & Essential Apps
 
-**Developer:** Shivansh Singh · **License:** MIT
+**Developer:** Shivansh Singh · **License:** MIT  
+**Stable release — 1 January 2027**
 
 ## Changes
 
@@ -12,6 +13,10 @@
 **APK:** 78,389 bytes (76.55 KiB) · version code 7 · min SDK 21 · package `com.drivelite.launcher`.
 **SHA-256:** `88c3d626de3d209cc7c82745e18398ccf97a8aff930d8b434410a1005d0c7f2b`.
 
+## Installation
+
+While safely parked, open DashCore v0.5.1 → Settings → Software update and approve the update. Install over the existing app; do not uninstall. Earlier versions can use the official signed APK. The `RoadDeck-v0.6.apk` and `DriveLite-v0.6-test.apk` aliases contain the same bytes for compatibility.
+
 ## Verification
 
-160 logic assertions passed, Java and XML checks passed, compiled against Android SDK 35, D8, zipalign, v1/v2 signing verified. Physical stereo testing of the new controls and direct downloads is pending. v0.5.1's post-rename updater was owner-confirmed working.
+160 logic assertions passed, Java and XML checks passed, compiled against Android SDK 35, D8, zipalign, v1/v2 signing verified. The unmodified v0.5.1 update policy accepts v0.6's canonical asset and both compatibility aliases. Physical stereo testing of the new controls and direct downloads is pending. v0.5.1's post-rename updater was owner-confirmed working.

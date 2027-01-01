@@ -1,7 +1,7 @@
 # DashCore privacy policy
 
 **Developer:** Shivansh Singh  
-**Applies to:** DashCore v0.5.1 and the v0.6 preview (Android package `com.drivelite.launcher`)  
+**Applies to:** DashCore v0.5.1 and v0.6 (Android package `com.drivelite.launcher`)  
 **Effective:** 1 January 2027
 
 DashCore is a local-first launcher. It has no account, analytics, ads, advertising SDK or developer-operated telemetry service.
@@ -25,7 +25,7 @@ None of the above is sent to a DashCore developer server. Clearing app data or u
 - Optional notification listener access: Android requires this access to control other apps' exposed media sessions. DashCore does not display, store or transmit notification messages. Music metadata is obtained from native media sessions. You can revoke access in Android settings.
 - Wi-Fi/Bluetooth state and supported controls: quick toggles; Android may restrict direct changes or require Bluetooth permission.
 - Audio settings: Android media mute and restore only.
-- Install packages: verify and hand off the app's own update; Android must allow installation and ask for confirmation.
+- Install packages: verify and hand off the app's own update or a user-requested Essential app download; Android must allow installation and ask for confirmation.
 - Boot completed and own package replaced: one-shot launcher relaunch assistance on eligible legacy Android hardware. No continuous background service, wake lock, boot autoplay, accessibility service, or device-admin access.
 
 Permission access can be revoked in Android Settings. DashCore's MIT software license does not override external services' privacy policies or terms.

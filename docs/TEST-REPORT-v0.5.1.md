@@ -16,7 +16,7 @@
 ## GitHub release verification
 
 - [GitHub Actions run 53088603108](https://github.com/Stinger0512/DashCore/actions/runs/53088603108) completed successfully, including the independent Android build, APK signature/badging checks and release publication.
-- [v0.5.1](https://github.com/Stinger0512/DashCore/releases/tag/v0.5.1) is the latest stable release (not a draft or prerelease). Release commit: `37097da5c72ecb63bf22908605fd8c7f675b7749`.
+- [v0.5.1](https://github.com/Stinger0512/DashCore/releases/tag/v0.5.1) was published as a stable release (not a draft or prerelease). Release commit: `37097da5c72ecb63bf22908605fd8c7f675b7749`.
 - GitHub release metadata confirms all three uploaded assets are 70,173 bytes with SHA-256 `624541a19260b3c99bdf3ea727e68e922c4eb22dfadcc6822656d2f1a88bf89e`, and before the rename the RoadDeck alias had the exact URL recognized by v0.5.
 - After owner confirmation of a successful v0.5.1 update and normal operation, the existing public repository was renamed to `Stinger0512/DashCore` (repository ID `1517623012`, unchanged) on 1 January 2027.
 - The canonical `/repos/Stinger0512/DashCore/releases/latest` API reports the same stable release and all three exact new download URLs, with unchanged size and SHA-256 digests. The legacy repository and latest-release API endpoints returned permanent redirects to the same repository ID.
@@ -33,6 +33,6 @@
 - [ ] Verify installation of the next real release.
 - [ ] Optional real-device RAM measurement separate from APK size; the earlier v0.5 cached background observation was 16 MB. No v0.5.1 device RAM ceiling or runtime performance has been established.
 
-The simulated endpoint tests and compiled APK verification are not an end-to-end test on this head unit. Owner feedback confirms installation and basic operation; no physical stereo or emulator was attached to the build environment. Post-rename in-app testing is still pending.
+The simulated endpoint tests and compiled APK verification are not an end-to-end test on this head unit. Owner feedback confirms installation and basic operation; no physical stereo or emulator was attached to the build environment. The owner later confirmed the post-rename check worked; detailed physical checks remain pending.
 
 [Original v0.5 physical verification and photos](TEST-REPORT.md) · [Patch notes](PATCH-NOTES-v0.5.1.md)
