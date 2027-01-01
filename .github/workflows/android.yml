@@ -41,19 +41,20 @@ jobs:
         run: |
           set -euo pipefail
           version=$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*$/\1/p" app/build.gradle)
-          apk="downloads/RoadDeck-v$version.apk"
+          apk="downloads/DashCore-v$version.apk"
           test -f "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > /tmp/roaddeck-signer.txt
-          grep -F 'Signer #1 certificate SHA-256 digest: 76c8f3ce8f52551443e35955dac118677b698bbd2fa0dc9127bbb18ff38c8f5c' /tmp/roaddeck-signer.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > /tmp/dashcore-signer.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 76c8f3ce8f52551443e35955dac118677b698bbd2fa0dc9127bbb18ff38c8f5c' /tmp/dashcore-signer.txt
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c 4 "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > /tmp/roaddeck-badging.txt
-          grep -F "name='com.drivelite.launcher'" /tmp/roaddeck-badging.txt
-          grep -F "versionName='$version'" /tmp/roaddeck-badging.txt
-          if grep -q application-debuggable /tmp/roaddeck-badging.txt; then exit 1; fi
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > /tmp/dashcore-badging.txt
+          grep -F "name='com.drivelite.launcher'" /tmp/dashcore-badging.txt
+          grep -F "versionName='$version'" /tmp/dashcore-badging.txt
+          grep -F "application-label:'DashCore'" /tmp/dashcore-badging.txt
+          if grep -q application-debuggable /tmp/dashcore-badging.txt; then exit 1; fi
       - name: Upload CI APK (independent debug key)
         uses: actions/upload-artifact@v4
         with:
-          name: RoadDeck-ci-debug
+          name: DashCore-ci-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -80,24 +81,26 @@ jobs:
             echo "Invalid versionName"; exit 1
           fi
           tag="v$version"
-          apk="downloads/RoadDeck-$tag.apk"
+          apk="downloads/DashCore-$tag.apk"
+          roaddeck="downloads/RoadDeck-$tag.apk"
           legacy="downloads/DriveLite-$tag-test.apk"
-          for path in "$apk" "$legacy"; do
+          for path in "$apk" "$roaddeck" "$legacy" downloads/DriveLite-latest.apk; do
             expected=$(awk -v p="$path" '$2==p {print $1}' downloads/SHA256SUMS)
             if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]]; then
               echo "Missing checksum for $path"; exit 1
             fi
             printf '%s  %s\n' "$expected" "$path" | sha256sum -c -
           done
+          cmp "$apk" "$roaddeck"
           cmp "$apk" "$legacy"
           cmp "$apk" downloads/DriveLite-latest.apk
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; existing assets are not overwritten."
           else
-            gh release create "$tag" "$apk#RoadDeck stable APK" "$legacy#Identical compatibility APK for older in-app updaters" \
+            gh release create "$tag" "$apk#DashCore stable APK" "$roaddeck#RoadDeck compatibility APK (identical bytes)" "$legacy#DriveLite compatibility APK (identical bytes)" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "RoadDeck $tag — Stable" \
+              --title "DashCore $tag — Repository Migration Patch" \
               --latest \
               --notes-file docs/RELEASE-NOTES.md
           fi

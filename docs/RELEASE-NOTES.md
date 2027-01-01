@@ -1,18 +1,29 @@
-# RoadDeck v0.5 — Stable release
+# DashCore v0.5.1 — Repository Migration Patch
 
-**Developer:** Shivansh Singh · **License:** MIT
+**Developer:** Shivansh Singh · **License:** MIT  
+**Stable patch release — 1 January 2027**
 
-The first regular, non-prerelease RoadDeck release. This release changes the app's settings and media selection without replacing its familiar, minimal dashboard.
+DashCore is the new name of RoadDeck (originally DriveLite). This patch prepares the existing repository for a later rename; it is not a feature update.
 
-- Customizable car name (default: TATA PUNCH).
-- A single Screensaver menu with activation delay, day/night brightness and preview.
-- Normal launcher brightness follows Android; a single Brightness entry opens system display settings. Removed the old launcher-only brightness override.
-- Music: tap to open the remembered selected source; hold to choose Metrolist (online) or a separately installed offline player. Home Play uses active sessions or the selected player, with a short user-initiated cold-resume handoff.
-- One-shot update relaunch attempt after the app's own package is replaced on eligible Android 5–9 head units. No background watchdog and no boot autoplay. Modern Android and OEM firmware may block relaunch, and local players must expose compatible media controls.
-- Removed the generic shortcut customization UI; retained previously saved non-music shortcut mappings to avoid breaking upgrades. Three quick toggles and existing dashboard layout remain.
-- Lighter foreground status checks, compact vector UI, no new runtime libraries, RAM monitor, analytics or ads.
-- MIT license, upstream credits, privacy policy, usage instructions and verification report.
+- App label and visible branding are now DashCore, with a minimal D monogram in the existing vector icon style.
+- Update checker supports the exact DriveLite and future DashCore GitHub repository paths. The new address is preferred; the legacy address is used if the request fails.
+- Existing dashboard layout, preferences, Android package ID, external-app mappings, permissions and signing certificate are unchanged. No new background service, feature, dependency or RAM diagnostic.
+- All three release APK names contain identical bytes. The RoadDeck and DriveLite aliases are for older installed updaters.
 
-**Install:** Use Settings → Software update from v0.4, or install the official `RoadDeck-v0.5.apk` over the existing copy. No uninstall required. The legacy-named APK is an identical compatibility alias solely for older updater versions. The stable APK is non-debuggable and retains the previous signing certificate for upgrades.
+## Installation
 
-Verified: SDK compilation, 102 pure JVM logic checks, manifest/source checks, APK alignment, SHA-256 and v1/v2 signature verification. After release, owner-provided photos dated 30 December 2026 documented light/dark dashboard rendering, custom header, screensaver and More drawer on an AC8227L stereo. Android Settings showed RoadDeck at **16 MB cached background RAM** in one snapshot. Offline playback controls, hardware restart, post-update relaunch and foreground memory tests remain pending. The 20 MB RAM target is not a guaranteed or measured maximum. See the [updated physical verification report](TEST-REPORT.md).
+While parked, open RoadDeck v0.5 → Settings → Software update → approve the update and installation. Install over the existing app; **do not uninstall**. Android will show the name DashCore after the patch is installed. If OEM firmware prevents automatic relaunch, press Home or open DashCore manually.
+
+- Primary: `DashCore-v0.5.1.apk`
+- Compatibility: `RoadDeck-v0.5.1.apk` and `DriveLite-v0.5.1-test.apk`
+
+**APK:** 70,173 bytes (68.53 KiB); version code 6; package `com.drivelite.launcher`.  
+**SHA-256:** `624541a19260b3c99bdf3ea727e68e922c4eb22dfadcc6822656d2f1a88bf89e`.
+
+## Verification
+
+Passed 133 JVM assertions, Android source and manifest checks, SDK compilation, release DEX, APK alignment and v1/v2 signatures. The unmodified v0.5 update policy accepts both legacy-named aliases, the version is higher, and the signing certificate matches v0.5. The previous build observed 16 MB cached background RAM on the owner's stereo; patch foreground or cached RAM has not been physically measured.
+
+**Do not rename the repository yet.** Physical v0.5 → v0.5.1 installation and saved settings require owner confirmation first. The rename and post-rename live update check are separate steps.
+
+[Patch notes and migration checklist](https://github.com/Stinger0512/DriveLite/blob/main/docs/PATCH-NOTES-v0.5.1.md) · [Verification report](https://github.com/Stinger0512/DriveLite/blob/main/docs/TEST-REPORT-v0.5.1.md)

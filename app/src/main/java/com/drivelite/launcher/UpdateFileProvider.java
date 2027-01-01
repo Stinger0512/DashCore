@@ -23,7 +23,7 @@ public final class UpdateFileProvider extends ContentProvider {
         File f=file(uri);String[] columns=projection==null?new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE}:projection;
         MatrixCursor c=new MatrixCursor(columns);Object[] values=new Object[columns.length];
         for(int i=0;i<columns.length;i++){
-            if(OpenableColumns.DISPLAY_NAME.equals(columns[i]))values[i]="DriveLite-update.apk";
+            if(OpenableColumns.DISPLAY_NAME.equals(columns[i]))values[i]="DashCore-update.apk";
             if(OpenableColumns.SIZE.equals(columns[i]))values[i]=f.length();
         }
         c.addRow(values);return c;

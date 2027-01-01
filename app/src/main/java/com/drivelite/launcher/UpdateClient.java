@@ -16,7 +16,6 @@ import org.json.*;
 
 /** On-demand updater. HTTPS only, bounded downloads, exact project asset and matching signing certificate. */
 final class UpdateClient {
-    private static final String RELEASES="https://api.github.com/repos/Stinger0512/DriveLite/releases?per_page=20";
     static final String MIME="application/vnd.android.package-archive";
     static final String AUTHORITY="com.drivelite.launcher.updatefile";
     static final String FILE_NAME="drivelite-update.apk";
@@ -35,7 +34,7 @@ final class UpdateClient {
         for(int redirect=0;redirect<=5;redirect++){
             if(!allowed(url))throw new IOException("Unsafe download redirect");
             HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
-            c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestProperty("User-Agent","RoadDeck-Android");c.setRequestProperty("Accept",accept);
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestProperty("User-Agent","DashCore-Android");c.setRequestProperty("Accept",accept);
             int code;
             try{code=c.getResponseCode();}catch(Exception e){c.disconnect();throw e;}
             if(code==200)return c;
@@ -46,7 +45,10 @@ final class UpdateClient {
         throw new IOException("Too many redirects");
     }
     static Release latest(String installed) throws Exception {
-        HttpsURLConnection c=connect(RELEASES,"application/vnd.github+json");
+        return UpdatePolicy.withRepositoryFallback(address->latestFrom(address,installed));
+    }
+    private static Release latestFrom(String address,String installed) throws Exception {
+        HttpsURLConnection c=connect(address,"application/vnd.github+json");
         try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){
                 if(out.size()+n>1024*1024)throw new IOException("Release list too large");out.write(b,0,n);
@@ -62,7 +64,7 @@ final class UpdateClient {
                     JSONObject a=assets.optJSONObject(j);if(a==null||!"uploaded".equals(a.optString("state")))continue;
                     String name=a.optString("name"),url=a.optString("browser_download_url"),digest=a.optString("digest");long size=a.optLong("size",0);
                     if(UpdatePolicy.trustedAsset(tag,name,url,size,digest)){
-                        if(candidate==null||UpdatePolicy.assetName(tag).equals(name))candidate=new Release(tag,name,url,size,digest);
+                        if(candidate==null||UpdatePolicy.assetRank(tag,name)>UpdatePolicy.assetRank(tag,candidate.name))candidate=new Release(tag,name,url,size,digest);
                         if(UpdatePolicy.assetName(tag).equals(name))break;
                     }
                 }

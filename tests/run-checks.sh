@@ -36,8 +36,8 @@ filters=[{c.attrib[ns+"name"] for c in f.findall("category")} for f in a.findall
 assert any("android.intent.category.HOME" in cats and "android.intent.category.DEFAULT" in cats for cats in filters)
 assert any("android.intent.category.LAUNCHER" in cats for cats in filters)
 assert "minSdk 21" in Path("app/build.gradle").read_text()
-assert "versionName '0.5'" in Path("app/build.gradle").read_text()
-assert "versionCode 5" in Path("app/build.gradle").read_text()
+assert "versionName '0.5.1'" in Path("app/build.gradle").read_text()
+assert "versionCode 6" in Path("app/build.gradle").read_text()
 main=Path("app/src/main/java/com/drivelite/launcher/MainActivity.java").read_text()
 assert "showPanel(" not in main and "refreshNotifications(" not in main
 assert "SYSTEM_UI_FLAG_IMMERSIVE_STICKY" in main and "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in main
@@ -54,7 +54,7 @@ assert "android.permission.RECEIVE_BOOT_COMPLETED" in perms
 receiver=manifest.find("application/receiver")
 assert receiver.attrib[ns+"name"]==".StartupReceiver" and receiver.attrib[ns+"exported"]=="false"
 assert {a.attrib[ns+"name"] for a in receiver.findall("intent-filter/action")}=={"android.intent.action.BOOT_COMPLETED","android.intent.action.MY_PACKAGE_REPLACED"}
-assert manifest.find("application").attrib[ns+"label"]=="RoadDeck"
+assert manifest.find("application").attrib[ns+"label"]=="DashCore"
 assert 'label(carName()' in main and "DashboardLogic.carName" in main
 header=main[main.index("LinearLayout header=row();"):main.index("root.addView(header")]
 assert header.count("iconButton(")==3
@@ -70,6 +70,12 @@ assert "chooseMusicPlayer(true)" in main and "chooseOfflinePlayer" in main and "
 assert "showSaverSettings()" in main and "saverPreview" in main and '.remove("brightness")' in main
 client=Path("app/src/main/java/com/drivelite/launcher/UpdateClient.java").read_text()
 assert 'optBoolean("prerelease",false)' in client and "UpdatePolicy.assetName(tag)" in client
+assert "UpdatePolicy.withRepositoryFallback" in client and "UpdatePolicy.assetRank(tag,name)" in client
+assert "UpdatePolicy.digestMatches" in client and "verifyArchive(context,temp,release.version())" in client
+assert "APK signing key differs from installed app" in client
+assert "com.drivelite.launcher" in Path("app/build.gradle").read_text()
+assert manifest.find("application/service").attrib[ns+"label"]=="DashCore music controls"
+assert "RoadDeck" not in main
 assert Path("LICENSE").read_bytes()==Path("app/src/main/assets/LICENSE.txt").read_bytes()
 assert "Copyright (c) 2026 Shivansh Singh" in Path("LICENSE").read_text()
 print(f"PASS: {len(files)} XML files; HOME/LAUNCHER, permission, compact settings, branding, media, relaunch, stable update and license checks")

@@ -1,3 +1,6 @@
 PASS: Java syntax parsed (15 Android source files)
-PASS: 102 dashboard logic assertions
+PASS: 133 dashboard logic assertions
 PASS: 3 XML files; HOME/LAUNCHER, permission, compact settings, branding, media, relaunch, stable update and license checks
+PASS: unmodified v0.5 updater policy accepts patch aliases and newer version
+PASS: same signing certificate, v1/v2 signatures, alignment and badging
+PASS: all APK checksums and compatibility aliases

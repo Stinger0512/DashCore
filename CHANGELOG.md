@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased — 0.5.1 planned](docs/PATCH-NOTES-v0.5.1.md)
+## [0.5.1](https://github.com/Stinger0512/DriveLite/releases/tag/v0.5.1) — 2027-01-01
 
-DashCore name, dual-address GitHub updater compatibility, same-package/same-signer upgrade and staged repository rename. No new features planned. Not built or released yet.
+DashCore branding, D monogram, dual-address GitHub updater compatibility, same-package/same-signer upgrade and staged repository rename. Identical RoadDeck/DriveLite compatibility APKs. No new dashboard features. Built and locally verified; repository rename and physical installation verification remain pending.
 
 ## [0.5](https://github.com/Stinger0512/DriveLite/releases/tag/v0.5) — 2026-12-30
 

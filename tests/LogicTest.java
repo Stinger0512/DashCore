@@ -6,7 +6,7 @@ public final class LogicTest {
     static Date at(int hour,int minute){
         Calendar c=Calendar.getInstance();c.clear();c.set(2026,Calendar.DECEMBER,29,hour,minute);return c.getTime();
     }
-    public static void main(String[] args){
+    public static void main(String[] args) throws Exception {
         Locale.setDefault(Locale.US);TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
         Date early=at(5,59),day=at(12,0),evening=at(18,0);long rise=at(7,5).getTime(),set=at(17,30).getTime();
         check(DashboardLogic.night("auto",early,0,0),"fallback before 06:00");
@@ -54,7 +54,7 @@ public final class LogicTest {
         check(!UpdatePolicy.newer("v0.1","0.2"),"older version");
         check(!UpdatePolicy.newer("nightly","0.2"),"unknown release tag");
         check(!UpdatePolicy.validTag("v0.2-evil"),"reject noncanonical tag");
-        String tag="v0.2",asset="DriveLite-v0.2-test.apk",url=UpdatePolicy.REPO+"/releases/download/"+tag+"/"+asset;
+        String tag="v0.2",asset="DriveLite-v0.2-test.apk",url=UpdatePolicy.LEGACY_REPO+"/releases/download/"+tag+"/"+asset;
         String hex="8bc60b66cd30de22745f9bb99d62e7b8d7349cb6129fd995def80dee6996a479",digest="sha256:"+hex;
         check(UpdatePolicy.trustedAsset(tag,asset,url,98805,digest),"trusted exact asset");
         check(!UpdatePolicy.trustedAsset(tag,asset,url,98805,""),"reject missing checksum");
@@ -78,9 +78,9 @@ public final class LogicTest {
         check(MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,false)<0,"ignore empty last-player session");
         check(MediaPolicy.rank(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,true,true)>MediaPolicy.rank(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,MediaPolicy.NEWPIPE,false,false,true),"buffering outranks idle");
         check(UpdatePolicy.newer("v0.3","0.2"),"v0.2 in-app updater sees v0.3");
-        check(UpdatePolicy.trustedAsset("v0.3","DriveLite-v0.3-test.apk",UpdatePolicy.REPO+"/releases/download/v0.3/DriveLite-v0.3-test.apk",123456,digest),"v0.3 release matches updater policy");
+        check(UpdatePolicy.trustedAsset("v0.3","DriveLite-v0.3-test.apk",UpdatePolicy.LEGACY_REPO+"/releases/download/v0.3/DriveLite-v0.3-test.apk",123456,digest),"v0.3 release matches updater policy");
         check(UpdatePolicy.newer("v0.4","0.3"),"v0.3 sees v0.4");
-        check(UpdatePolicy.trustedAsset("v0.4","DriveLite-v0.4-test.apk",UpdatePolicy.REPO+"/releases/download/v0.4/DriveLite-v0.4-test.apk",123456,digest),"v0.4 asset compatibility");
+        check(UpdatePolicy.trustedAsset("v0.4","DriveLite-v0.4-test.apk",UpdatePolicy.LEGACY_REPO+"/releases/download/v0.4/DriveLite-v0.4-test.apk",123456,digest),"v0.4 asset compatibility");
         String boot="android.intent.action.BOOT_COMPLETED";
         check(StartupPolicy.allowed(boot,true,27,true,false),"legacy opted-in boot");
         check(!StartupPolicy.allowed(boot,false,27,true,false),"off by default");
@@ -113,9 +113,62 @@ public final class LogicTest {
         check(!StartupPolicy.updateAllowed(updated,true,true,27,true,true),"no locked screen launch");
         check(!StartupPolicy.updateAllowed(boot,true,true,27,true,false),"only own package replaced");
         check(UpdatePolicy.newer("v0.5","0.4"),"v0.4 sees v0.5");
-        check(UpdatePolicy.trustedAsset("v0.5","RoadDeck-v0.5.apk",UpdatePolicy.REPO+"/releases/download/v0.5/RoadDeck-v0.5.apk",123456,digest),"canonical stable asset");
-        check(UpdatePolicy.trustedAsset("v0.5","DriveLite-v0.5-test.apk",UpdatePolicy.REPO+"/releases/download/v0.5/DriveLite-v0.5-test.apk",123456,digest),"legacy update compatibility alias");
-        check(!UpdatePolicy.trustedAsset("v0.5","RoadDeck-v0.4.apk",UpdatePolicy.REPO+"/releases/download/v0.5/RoadDeck-v0.4.apk",123456,digest),"reject wrong version");
+        check(UpdatePolicy.trustedAsset("v0.5","RoadDeck-v0.5.apk",UpdatePolicy.LEGACY_REPO+"/releases/download/v0.5/RoadDeck-v0.5.apk",123456,digest),"canonical stable asset");
+        check(UpdatePolicy.trustedAsset("v0.5","DriveLite-v0.5-test.apk",UpdatePolicy.LEGACY_REPO+"/releases/download/v0.5/DriveLite-v0.5-test.apk",123456,digest),"legacy update compatibility alias");
+        check(!UpdatePolicy.trustedAsset("v0.5","RoadDeck-v0.4.apk",UpdatePolicy.LEGACY_REPO+"/releases/download/v0.5/RoadDeck-v0.4.apk",123456,digest),"reject wrong version");
+        String patch="v0.5.1";
+        String future=UpdatePolicy.REPO+"/releases/download/"+patch+"/";
+        String previous=UpdatePolicy.LEGACY_REPO+"/releases/download/"+patch+"/";
+        check(UpdatePolicy.RELEASES.equals("https://api.github.com/repos/Stinger0512/DashCore/releases?per_page=20"),"new endpoint");
+        check(UpdatePolicy.LEGACY_RELEASES.equals("https://api.github.com/repos/Stinger0512/DriveLite/releases?per_page=20"),"legacy endpoint");
+        check(UpdatePolicy.newer(patch,"0.5"),"v0.5 detects patch");
+        check(!UpdatePolicy.newer(patch,"0.5.1"),"do not reinstall patch");
+        check(UpdatePolicy.newer("v0.6","0.5.1"),"future minor update");
+        String primary="DashCore-"+patch+".apk", road="RoadDeck-"+patch+".apk", legacy="DriveLite-"+patch+"-test.apk";
+        check(UpdatePolicy.assetName(patch).equals(primary),"new canonical asset");
+        check(UpdatePolicy.assetRank(patch,primary)>UpdatePolicy.assetRank(patch,road),"prefer DashCore alias");
+        check(UpdatePolicy.assetRank(patch,road)>UpdatePolicy.assetRank(patch,legacy),"prefer RoadDeck alias over older alias");
+        for(String name:new String[]{primary,road,legacy}){
+            check(UpdatePolicy.trustedAsset(patch,name,previous+name,72000,digest),"before rename exact asset "+name);
+            check(UpdatePolicy.trustedAsset(patch,name,future+name,72000,digest),"after rename exact asset "+name);
+        }
+        check(!UpdatePolicy.trustedAsset(patch,primary,future.replace("Stinger0512","unknown")+primary,72000,digest),"reject other owner");
+        check(!UpdatePolicy.trustedAsset(patch,primary,future.replace("/DashCore/","/RoadDeck/")+primary,72000,digest),"reject arbitrary repo");
+        check(!UpdatePolicy.trustedAsset(patch,primary,future.replace("/DashCore/","/DashCore-copy/")+primary,72000,digest),"reject similar repo");
+        check(!UpdatePolicy.trustedAsset(patch,primary,future.replace("https:","http:")+primary,72000,digest),"reject insecure asset");
+        check(!UpdatePolicy.trustedAsset(patch,primary,future+primary+"?download=1",72000,digest),"reject non-exact URL");
+        check(!UpdatePolicy.trustedAsset(patch,primary,future+primary+"#x",72000,digest),"reject fragment");
+        check(!UpdatePolicy.trustedAsset(patch,road,future+primary,72000,digest),"reject mismatched filename and URL");
+        check(!UpdatePolicy.trustedAsset(patch,"DashCore-v0.5.apk",future+"DashCore-v0.5.apk",72000,digest),"reject earlier asset version");
+        check(!UpdatePolicy.trustedAsset(patch,primary,future+primary,72000,"sha256:bad"),"reject invalid digest");
+        check(!UpdatePolicy.trustedAsset(patch,primary,future+primary,-1,digest),"reject invalid size");
+        check(!UpdatePolicy.trustedAsset("v0.5.1-rc",primary,future+primary,72000,digest),"reject prerelease tag");
+        List<String> calls=new ArrayList<>();
+        String before=UpdatePolicy.withRepositoryFallback(address->{
+            calls.add(address);
+            if(address.equals(UpdatePolicy.RELEASES))throw new java.io.IOException("simulated 404 before rename");
+            return "legacy response";
+        });
+        check("legacy response".equals(before),"legacy fallback result");
+        check(calls.equals(Arrays.asList(UpdatePolicy.RELEASES,UpdatePolicy.LEGACY_RELEASES)),"fallback tries exactly approved endpoints");
+        calls.clear();
+        String after=UpdatePolicy.withRepositoryFallback(address->{calls.add(address);return "new response";});
+        check("new response".equals(after)&&calls.equals(Collections.singletonList(UpdatePolicy.RELEASES)),"after rename use new endpoint alone");
+        calls.clear();
+        String noUpdate=UpdatePolicy.withRepositoryFallback(address->{calls.add(address);return null;});
+        check(noUpdate==null&&calls.size()==1,"no redundant lookup when primary has no update");
+        calls.clear();
+        try{
+            UpdatePolicy.withRepositoryFallback(address->{calls.add(address);throw new java.io.IOException(address);});
+            check(false,"both failures must propagate");
+        }catch(java.io.IOException expected){
+            check(calls.size()==2&&expected.getSuppressed().length==1,"both endpoint failures retained");
+        }
+        calls.clear();
+        try{
+            UpdatePolicy.withRepositoryFallback(address->{calls.add(address);throw new InterruptedException("cancelled");});
+            check(false,"cancellation must propagate");
+        }catch(InterruptedException expected){check(calls.size()==1,"no alternate request on cancellation");}
         System.out.println("PASS: "+n+" dashboard logic assertions");
     }
 }

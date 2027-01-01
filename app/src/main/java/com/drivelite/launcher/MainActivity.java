@@ -31,7 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * RoadDeck: landscape-first home activity, Android platform widgets only.
+ * DashCore: landscape-first home activity, Android platform widgets only.
  * Nothing is installed as a system app. No root, OEM MCU commands or background GPS.
  */
 public final class MainActivity extends Activity {
@@ -147,8 +147,8 @@ public final class MainActivity extends Activity {
         if(!active||destroyed||!page.equals("home")||!hasWindowFocus()||isCurrentHome()
                 ||prefs.getBoolean("homeSetupOfferedV4",false))return;
         prefs.edit().putBoolean("homeSetupOfferedV4",true).apply();
-        new AlertDialog.Builder(this).setTitle("Make RoadDeck your Home")
-            .setMessage("Choose RoadDeck as the default Home app so the Home button returns here. Some car stereos may override this selection after a restart.")
+        new AlertDialog.Builder(this).setTitle("Make DashCore your Home")
+            .setMessage("Choose DashCore as the default Home app so the Home button returns here. Some car stereos may override this selection after a restart.")
             .setPositiveButton("Choose Home",(d,i)->requestHome()).setNegativeButton("Later",null).show();
     }
     private void requestHome(){
@@ -162,7 +162,7 @@ public final class MainActivity extends Activity {
     private void bootAssistSettings(){
         if(Build.VERSION.SDK_INT>=29){
             new AlertDialog.Builder(this).setTitle("Startup assistance")
-                .setMessage("This Android version restricts background launches. Choose RoadDeck as default Home instead.")
+                .setMessage("This Android version restricts background launches. Choose DashCore as default Home instead.")
                 .setPositiveButton("Choose Home",(d,i)->requestHome()).setNegativeButton("Close",null).show();return;
         }
         choice("Startup assist · full boot only",new String[]{"Off","On · attempt once after full boot"},
@@ -453,7 +453,7 @@ public final class MainActivity extends Activity {
     }
     private String installedVersion(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(Exception e){return "0.5";}
+        catch(Exception e){return "0.5.1";}
     }
     private boolean canInstallUpdates(){
         try{return Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls();}
@@ -493,15 +493,15 @@ public final class MainActivity extends Activity {
                 if(destroyed)return;updateBusy=false;dismissUpdateProgress();availableUpdate=release;
                 updateUi(release==null?"Up to date":"Version "+release.version()+" available");
                 if(!showUpdateResult())return;
-                if(release==null)new AlertDialog.Builder(this).setTitle("RoadDeck is up to date").setMessage("Installed version "+current).setPositiveButton("OK",null).show();
+                if(release==null)new AlertDialog.Builder(this).setTitle("DashCore is up to date").setMessage("Installed version "+current).setPositiveButton("OK",null).show();
                 else offerDownload(release);
             });}catch(Exception ex){ui.post(()->{if(destroyed)return;updateBusy=false;dismissUpdateProgress();updateUi("Could not check for updates");if(showUpdateResult())updateError("Check internet connection and try again.");});}
         });
     }
     private void offerDownload(UpdateClient.Release release){
         if(!active||destroyed)return;
-        new AlertDialog.Builder(this).setTitle("RoadDeck "+release.version()+" available")
-            .setMessage("Installed: "+installedVersion()+"\nNew version: "+release.version()+"\nDownload: "+String.format(Locale.US,"%.0f KB",release.size/1024f)+"\n\nDownload from the official RoadDeck GitHub release. Android will ask for installation confirmation.")
+        new AlertDialog.Builder(this).setTitle("DashCore "+release.version()+" available")
+            .setMessage("Installed: "+installedVersion()+"\nNew version: "+release.version()+"\nDownload: "+String.format(Locale.US,"%.0f KB",release.size/1024f)+"\n\nDownload from the official DashCore GitHub release. Android will ask for installation confirmation.")
             .setPositiveButton("Download & install",(d,w)->downloadUpdate(release))
             .setNeutralButton("Release page",(d,w)->open(new Intent(Intent.ACTION_VIEW,Uri.parse(UpdatePolicy.REPO+"/releases/tag/"+release.tag))))
             .setNegativeButton("Later",(d,w)->{availableUpdate=null;}).show();
@@ -526,7 +526,7 @@ public final class MainActivity extends Activity {
         if(pendingUpdate==null||!pendingUpdate.isFile()||destroyed||!active)return;
         if(!canInstallUpdates()){
             new AlertDialog.Builder(this).setTitle("Allow app updates")
-                .setMessage("Android requires permission for RoadDeck to install its verified update. Enable Allow from this source, then return. You can turn this permission off again after the update.")
+                .setMessage("Android requires permission for DashCore to install its verified update. Enable Allow from this source, then return. You can turn this permission off again after the update.")
                 .setNegativeButton("Later",null).setPositiveButton("Open permission settings",(d,w)->{
                     try{awaitingInstallPermission=true;startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),INSTALL_PERMISSION_REQUEST);}
                     catch(RuntimeException ex){awaitingInstallPermission=false;updateError("Installer permission settings are unavailable on this firmware.");}
@@ -538,10 +538,10 @@ public final class MainActivity extends Activity {
         if(!canInstallUpdates()){offerInstall();return;}
         Uri uri=UpdateFileProvider.URI;
         Intent installer=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,UpdateClient.MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        installer.setClipData(ClipData.newRawUri("RoadDeck update",uri));
+        installer.setClipData(ClipData.newRawUri("DashCore update",uri));
         if(!open(installer)){
             Intent fallback=new Intent(Intent.ACTION_INSTALL_PACKAGE,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            fallback.setClipData(ClipData.newRawUri("RoadDeck update",uri));
+            fallback.setClipData(ClipData.newRawUri("DashCore update",uri));
             if(!open(fallback)){updateError("Android package installer is unavailable. Download the release in your browser instead.");return;}
         }
         // Keep the cache APK until the installer has finished reading it.
@@ -585,10 +585,10 @@ public final class MainActivity extends Activity {
         ((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mem);
         String message="Model: "+Build.MODEL+"\nAndroid release: "+Build.VERSION.RELEASE+"\nAPI: "+Build.VERSION.SDK_INT+"\nABI: "+Arrays.toString(Build.SUPPORTED_ABIS)+"\nKernel: "+System.getProperty("os.version")+"\nDisplay: "+m.widthPixels+" × "+m.heightPixels+"\nReported total RAM: "+(mem.totalMem/1048576)+" MB\nAvailable: "+(mem.availMem/1048576)+" MB\n\nFirmware fields can be modified by vendors.";
         long boot=prefs.getLong("lastBootTime",0);
-        message+="\n\nDefault Home: "+(isCurrentHome()?"RoadDeck":HomeSetup.resolvedPackage(this))+
+        message+="\n\nDefault Home: "+(isCurrentHome()?"DashCore":HomeSetup.resolvedPackage(this))+
             "\nUptime: "+(SystemClock.elapsedRealtime()/60000)+" min"+
             "\nLast boot event: "+(boot==0?"Not observed":new Date(boot)+" · "+prefs.getString("lastBootResult",""))+ "\nLast update relaunch: "+prefs.getString("lastUpdateRelaunch","Not observed");
-        new AlertDialog.Builder(this).setTitle("RoadDeck diagnostics").setMessage(message).setPositiveButton("OK",null).show();
+        new AlertDialog.Builder(this).setTitle("DashCore diagnostics").setMessage(message).setPositiveButton("OK",null).show();
     }
     private String themeLabel(){String t=prefs.getString("theme","auto");return t.equals("day")?"Light":t.equals("night")?"Dark":"Automatic · sunset / sunrise";}
     private interface StringChange{void changed(String value);}
@@ -754,7 +754,7 @@ public final class MainActivity extends Activity {
     private void notificationPermission(){settingsIntent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==HOME_ROLE_REQUEST){toast(isCurrentHome()?"RoadDeck is default Home":"Home selection unchanged");return;}
+        if(request==HOME_ROLE_REQUEST){toast(isCurrentHome()?"DashCore is default Home":"Home selection unchanged");return;}
         if(request==INSTALL_PERMISSION_REQUEST){
             awaitingInstallPermission=false;
             if(pendingUpdate!=null&&canInstallUpdates())launchUpdateInstaller();
