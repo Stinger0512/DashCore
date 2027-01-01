@@ -1,0 +1,32 @@
+name: Publish v0.6.1 test APK
+on:
+  push:
+    branches: [v0.6.1-preview]
+    paths: ['.github/workflows/preview-v061.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prerelease:
+    if: github.ref == 'refs/heads/v0.6.1-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publish verified preview only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=downloads/DashCore-v0.6.1.apk
+          printf '%s  %s\n' 'f7463bcc9dae40392f45a81bb7e3046f226db6e8f9d48c68084195ef3634433d' "$apk" | sha256sum -c -
+          test "$(wc -c < "$apk")" -eq 82461
+          if gh release view v0.6.1-test --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Preview release already exists; no existing assets changed.'
+            exit 0
+          fi
+          gh release create v0.6.1-test "$apk#DashCore v0.6.1 test APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'DashCore v0.6.1 — Test Build' --notes-file docs/TEST-REPORT-v0.6.1.md
