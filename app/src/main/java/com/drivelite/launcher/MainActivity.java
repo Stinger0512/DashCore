@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     private AlertDialog updateProgress;
     private boolean updateProgressHidden;
     private MediaMonitor mediaMonitor;
+    private JancarMediaClient jancar;
     private int musicGrant=MediaPolicy.ACCESS_UNKNOWN;
     private MediaResume resumeAttempt;
     private String resumePackage="";
@@ -116,6 +117,7 @@ public final class MainActivity extends Activity {
         migrateMediaShortcuts();
         migrateV05();
         mediaMonitor=new MediaMonitor(this,ui,()->{mediaFeedback="";ui.removeCallbacks(clearMediaFeedback);refreshMedia();});
+        jancar=new JancarMediaClient(this,ui,appWorker,()->{mediaFeedback="";ui.removeCallbacks(clearMediaFeedback);refreshMedia();});
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         restoreWeather();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -139,7 +141,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         destroyed=true;cancelEssentialDownload();stopMediaListening();dismissUpdateProgress();ui.removeCallbacksAndMessages(null);stopLocation();
-        weatherWorker.shutdownNow();appWorker.shutdownNow();updateWorker.shutdownNow();super.onDestroy();
+        weatherWorker.shutdownNow();appWorker.shutdown();updateWorker.shutdownNow();super.onDestroy();
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
@@ -817,6 +819,7 @@ public final class MainActivity extends Activity {
     private boolean offlineSelected(){return prefs.getBoolean("offlineSelected",false);}
     private String offlinePackage(){return prefs.getString("offlinePlayer","");}
     private String preferredMusicPackage(){return MediaPolicy.selectedPackage(offlineSelected(),offlinePackage());}
+    private boolean jancarSelected(){return JancarPolicy.selected(offlineSelected(),preferredMusicPackage());}
     private String musicSummary(){
         String pkg=preferredMusicPackage();return offlineSelected()?"Offline · "+(pkg.isEmpty()?"Choose player":appLabel(pkg)):"Online · Metrolist";
     }
@@ -847,6 +850,7 @@ public final class MainActivity extends Activity {
         if(MediaAccess.instance!=null)MediaAccess.instance.cancelHandoff();
         if(resumeAttempt!=null){resumeAttempt.cancel();resumeAttempt=null;resumePackage="";}
         String previous=preferredMusicPackage(),selected=MediaPolicy.selectedPackage(offline,offlinePackage());
+        if(JancarPolicy.PLAYER.equals(previous)&&!previous.equals(selected)&&jancar!=null)jancar.stop(true);
         if(!previous.equals(selected)&&mediaMonitor!=null){
             for(MediaController old:mediaMonitor.sessions())try{
                 if(previous.equals(old.getPackageName())){
@@ -940,6 +944,7 @@ public final class MainActivity extends Activity {
     private void refreshMute(){boolean muted=isMuted();if(muteIcon!=null)muteIcon.kind(muted?"mute":"volume");if(muteLabel!=null)muteLabel.setText(muted?"Unmute":"Mute");}
     private void ensureMediaListening(){
         if(!active||destroyed||!page.equals("home")||mediaMonitor==null)return;
+        if(jancar!=null){if(jancarSelected())jancar.start();else jancar.stop();}
         int before=musicGrant;musicGrant=MediaAccess.grant(this);
         if(musicGrant==MediaPolicy.ACCESS_DENIED){
             if(mediaMonitor.isListening()){mediaMonitor.stop();refreshMedia();}
@@ -951,6 +956,7 @@ public final class MainActivity extends Activity {
         return MediaPolicy.promptForAccess(musicGrant,mediaMonitor!=null&&mediaMonitor.isListening());
     }
     private String noSessionHint(boolean cached){
+        if(jancarSelected())return jancar!=null&&jancar.connecting()?"Connecting to local music…":jancar!=null&&jancar.ready()?"Tap Play for local music":"Open local music player";
         if(needsMusicPermission())return "Enable music access";
         if(preferredMusicPackage().isEmpty())return "Choose offline music player";
         if(offlineSelected())return appLabel(preferredMusicPackage())+" · tap Play";
@@ -958,6 +964,7 @@ public final class MainActivity extends Activity {
         return cached?"Press Play to resume":appLabel(preferredMusicPackage())+" · press Play";
     }
     private void stopMediaListening(){
+        if(jancar!=null)jancar.stop();
         if(mediaMonitor!=null)mediaMonitor.stop();
         if(resumeAttempt!=null){resumeAttempt.cancel();resumeAttempt=null;}
         resumePackage="";mediaFeedback="";ui.removeCallbacks(clearMediaFeedback);ui.removeCallbacks(reconcileMedia);
@@ -970,7 +977,7 @@ public final class MainActivity extends Activity {
             PlaybackState state=c.getPlaybackState();MediaMetadata meta=c.getMetadata();
             boolean playing=MediaResume.playing(state),starting=MediaResume.starting(state)&&!playing;
             boolean hasSong=meta!=null&&!TextUtils.isEmpty(meta.getString(MediaMetadata.METADATA_KEY_TITLE));
-            int r=MediaPolicy.rankForSource(c.getPackageName(),preferred,last,playing,starting,hasSong,prefs.getBoolean("musicSourcePinned",false));
+            int r=MediaPolicy.rankForSource(c.getPackageName(),preferred,last,playing,starting,hasSong,jancarSelected()||prefs.getBoolean("musicSourcePinned",false));
             if(r>rank){rank=r;best=c;}
         }catch(RuntimeException ignored){}
         return best;
@@ -1000,6 +1007,14 @@ public final class MainActivity extends Activity {
                 mediaCaption.setText("Starting player…");
                 artist.setText("Resuming "+appLabel(resumePackage));playIcon.kind("play");refreshMute();return;
             }
+        }
+        if(controller==null&&jancarSelected()&&jancar!=null&&jancar.hasLocal()){
+            String title=jancar.title(),name=jancar.artist();
+            if(jancar.playing())rememberMedia(JancarPolicy.PLAYER,title,name);
+            mediaCaption.setText(!jancar.stateKnown()?"Local music":jancar.playing()?"Now playing":jancar.playState()==JancarPolicy.PAUSED?"Paused":"Stopped");
+            track.setText(title.isEmpty()?"Local music":title);
+            artist.setText(!mediaFeedback.isEmpty()?mediaFeedback:name.isEmpty()?appLabel(JancarPolicy.PLAYER):name);
+            playIcon.kind(jancar.playing()?"pause":"play");refreshMute();return;
         }
         if(controller==null){
             String last=prefs.getString("lastPlayer",""),title=prefs.getString("lastTitle","");
@@ -1062,6 +1077,18 @@ public final class MainActivity extends Activity {
             }
         }catch(RuntimeException ignored){}
         if(preferred.isEmpty()){chooseOfflinePlayer(true,false);return;}
+        if(jancarSelected()){
+            if(jancar!=null&&jancar.command(action,result->{
+                if(!active||destroyed||!page.equals("home")||!jancarSelected())return;
+                if(result==JancarMediaClient.SENT){feedback("Command sent…");}
+                else if(result==JancarMediaClient.NOT_LOCAL&&action.equals("toggle"))openPreferredPlayer(preferred);
+                else if(result==JancarMediaClient.WAIT_STATE)feedback("Waiting for local music state");
+                else feedback("Use local music player");
+            }))return;
+            if(action.equals("toggle"))openPreferredPlayer(preferred);
+            else feedback("Open local music player first");
+            return;
+        }
         // For an OEM player without a session, try its own exported media endpoint.
         // An accepted command is not proof of actual playback, so do not fake metadata.
         if(offline&&MediaButtons.send(this,preferred,action)){

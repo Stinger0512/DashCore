@@ -65,6 +65,22 @@ public final class LogicTest {
         check(!UpdatePolicy.trustedAsset(tag,asset,url,0,digest),"reject empty APK");
         check(UpdatePolicy.digestMatches(digest,hex),"matching checksum");
         check(!UpdatePolicy.digestMatches(digest,hex.replace('8','9')),"wrong checksum");
+        check(JancarPolicy.selected(true,"com.jancar.music"),"Jancar bridge only when factory offline source selected");
+        check(!JancarPolicy.selected(false,"com.jancar.music"),"never use Jancar while online selected");
+        check(!JancarPolicy.selected(true,"com.metrolist.music"),"other player remains standard");
+        check(!JancarPolicy.selected(true,"com.jancar.music.fake"),"no partial package match");
+        check(JancarPolicy.command(0,3,"toggle")==16,"playing factory track pauses explicitly");
+        check(JancarPolicy.command(0,2,"toggle")==15,"paused factory track resumes explicitly");
+        check(JancarPolicy.command(0,1,"toggle")==15,"stopped factory track starts explicitly");
+        check(JancarPolicy.command(0,3,"prev")==18,"factory previous");
+        check(JancarPolicy.command(0,3,"next")==19,"factory next");
+        check(JancarPolicy.command(0,-1,"toggle")==-1,"unknown playback state must not send toggle");
+        check(JancarPolicy.command(0,99,"next")==-1,"invalid playback state must not control");
+        check(JancarPolicy.command(0,3,"invalid")==-1,"unknown action refused");
+        for(int source:new int[]{-1,1,2,7,20,99,Integer.MIN_VALUE})
+            for(String action:new String[]{"toggle","prev","next"})
+                check(JancarPolicy.command(source,3,action)==-1,"no transport for another source "+source+" "+action);
+        check(UpdatePolicy.newer("v0.6.2","0.6.1"),"latest preview can upgrade installed test");
         String listenerPkg="com.drivelite.launcher",listenerClass=listenerPkg+".MediaAccess";
         check(MediaPolicy.enabledListener(listenerPkg+"/.MediaAccess",listenerPkg,listenerClass),"legacy short listener component");
         check(MediaPolicy.enabledListener("other.app/.Listener:"+listenerPkg+"/"+listenerClass,listenerPkg,listenerClass),"full listener component");

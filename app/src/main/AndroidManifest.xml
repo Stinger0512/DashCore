@@ -23,6 +23,7 @@
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <package android:name="org.schabi.newpipe" />
         <package android:name="com.metrolist.music" />
+        <package android:name="com.jancar.services" />
         <package android:name="mark.via.gp" />
         <package android:name="com.andrerinas.headunitrevived" />
         <package android:name="com.google.android.apps.maps" />
