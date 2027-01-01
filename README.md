@@ -15,6 +15,17 @@ DashCore (formerly RoadDeck and DriveLite) is designed around a simple landscape
 
 From DashCore v0.5.1 or later (including the v0.6.2 test), use Settings → Software update. From RoadDeck v0.5 or older, use the official signed APK above if the legacy in-app update check no longer works after the repository rename. Install over the existing app; no uninstall or data reset is required. The permanent [direct download](https://github.com/Stinger0512/DashCore/raw/refs/heads/main/downloads/DriveLite-latest.apk) is identical to the signed v0.6.3 release. The names `RoadDeck-v0.6.3.apk` and `DriveLite-v0.6.3-test.apk` are byte-identical compatibility aliases for earlier update clients; v0.6.3 is the stable release. The older v0.6.1/v0.6.2 test releases are not promoted as updates.
 
+## Installation & setup
+
+1. Download the APK above on the stereo, or transfer it from a phone/computer using a USB flash drive, Wi-Fi (LocalSend), Bluetooth or another supported method.
+2. Open the APK in Downloads/File Manager, authorize the specific installation source if Android asks, and install it.
+3. Open DashCore → Settings → **Default Home app** and choose DashCore. Keep the original factory launcher installed as a fallback.
+4. For future stable updates, use Settings → **Software update**.
+
+**[Complete installation guide](docs/INSTALLATION.md)** — step-by-step browser, phone, USB, wireless transfer, ADB (laptop or Android phone), first-time setup, updates and troubleshooting.
+
+**[Safely manage unwanted apps / bloatware](docs/BLOATWARE-GUIDE.md)** — hide, uninstall, disable, and restore optional apps using Android Settings, a computer or Android phone. Do not remove stock Home or vehicle-related system services. DashCore does not automatically modify or remove other apps.
+
 ## v0.6.3 — smarter offline music compatibility
 
 - The owner reported that the v0.6.2 Jancar test now works on the physical AC8227L stereo. Its package-specific media-only bridge for `com.jancar.music` is included in this stable release.
