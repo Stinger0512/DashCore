@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 if command -v javac >/dev/null; then J=(javac); else J=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 "${J[@]}" -d "$tmp" tests/SourceCheck.java
 java -cp "$tmp" SourceCheck app/src/main/java
-"${J[@]}" -source 8 -target 8 -Xlint:-options -d "$tmp" app/src/main/java/com/drivelite/launcher/DashboardLogic.java app/src/main/java/com/drivelite/launcher/UpdatePolicy.java app/src/main/java/com/drivelite/launcher/MediaPolicy.java app/src/main/java/com/drivelite/launcher/StartupPolicy.java tests/LogicTest.java
+"${J[@]}" -source 8 -target 8 -Xlint:-options -d "$tmp" app/src/main/java/com/drivelite/launcher/DashboardLogic.java app/src/main/java/com/drivelite/launcher/UpdatePolicy.java app/src/main/java/com/drivelite/launcher/MediaPolicy.java app/src/main/java/com/drivelite/launcher/StartupPolicy.java app/src/main/java/com/drivelite/launcher/EssentialPolicy.java tests/LogicTest.java
 java -cp "$tmp" com.drivelite.launcher.LogicTest
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
@@ -36,8 +36,8 @@ filters=[{c.attrib[ns+"name"] for c in f.findall("category")} for f in a.findall
 assert any("android.intent.category.HOME" in cats and "android.intent.category.DEFAULT" in cats for cats in filters)
 assert any("android.intent.category.LAUNCHER" in cats for cats in filters)
 assert "minSdk 21" in Path("app/build.gradle").read_text()
-assert "versionName '0.5.1'" in Path("app/build.gradle").read_text()
-assert "versionCode 6" in Path("app/build.gradle").read_text()
+assert "versionName '0.6'" in Path("app/build.gradle").read_text()
+assert "versionCode 7" in Path("app/build.gradle").read_text()
 main=Path("app/src/main/java/com/drivelite/launcher/MainActivity.java").read_text()
 assert "showPanel(" not in main and "refreshNotifications(" not in main
 assert "SYSTEM_UI_FLAG_IMMERSIVE_STICKY" in main and "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in main
@@ -75,7 +75,18 @@ assert "UpdatePolicy.digestMatches" in client and "verifyArchive(context,temp,re
 assert "APK signing key differs from installed app" in client
 assert "com.drivelite.launcher" in Path("app/build.gradle").read_text()
 assert manifest.find("application/service").attrib[ns+"label"]=="DashCore music controls"
-assert "RoadDeck" not in main
+assert 'musicSourceButton("Online",false)' in main and 'musicSourceButton("Offline",true)' in main
+assert 'case "essential":showEssentialApps();break;' in main and '"Essential apps"' in settings
+assert 'ESSENTIAL_PERMISSION_REQUEST' in main and 'ESSENTIAL_INSTALL_REQUEST' in main
+assert 'Intent.EXTRA_RETURN_RESULT,true' in main and 'UpdateFileProvider.ESSENTIAL_URI' in main
+assert 'cancelEssentialDownload()' in main and 'updateWorker.submit(' in main
+essential=Path("app/src/main/java/com/drivelite/launcher/EssentialClient.java").read_text()
+assert 'verifyArchive(context,temp,app)' in essential and 'UpdatePolicy.digestMatches' in essential
+assert 'app.pkg.equals(info.packageName)' in essential and 'Build.SUPPORTED_ABIS' in essential
+assert 'Thread.currentThread().isInterrupted()' in essential and 'EssentialPolicy.MAX_APK' in essential
+assert 'new ZipFile(file)' in essential and 'info.signatures.length==0' in essential
+assert 'connectVia(asset.url)' in essential and 'optBoolean("prerelease",false)' in essential
+assert 'RoadDeck' not in main
 assert Path("LICENSE").read_bytes()==Path("app/src/main/assets/LICENSE.txt").read_bytes()
 assert "Copyright (c) 2026 Shivansh Singh" in Path("LICENSE").read_text()
 print(f"PASS: {len(files)} XML files; HOME/LAUNCHER, permission, compact settings, branding, media, relaunch, stable update and license checks")

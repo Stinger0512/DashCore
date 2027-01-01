@@ -24,6 +24,16 @@ From RoadDeck v0.5 or older: use the official signed APK above if the legacy in-
 
 **Repository migration completed on 1 January 2027.** After the owner reported installing v0.5.1 and confirmed it works, the existing repository was renamed from `Stinger0512/DriveLite` to `Stinger0512/DashCore`. The repository ID and release assets are unchanged; the old API paths return permanent redirects. Older APKs that miss this migration may require a manual same-signer update. Post-rename device update checking is still pending.
 
+## v0.6 preview — music source and essential apps
+
+This branch contains the signed v0.6 candidate. The existing v0.5.1 stable GitHub release remains available until v0.6 is approved for publication.
+
+- Use the **Online / Offline** buttons in the home music card to select Metrolist or the remembered local player. First-time Offline opens the existing player selector. The highlighted choice targets that player's media session; switching source pauses the previous selected player when supported and does not autoplay.
+- Settings → **Essential apps** lists Open Headunit (Headunit Revived), NewPipe, Metrolist and Via Browser. Installed apps can be opened. Missing apps download directly from the official publishers, then Android asks for installation confirmation. GitHub APKs require a published SHA-256, exact stable asset name, expected signed package and compatible ABI; Via uses its official global HTTPS APK without an independently published SHA-256. No APK is bundled; downloads are on demand and cancel when leaving the page.
+- No extra permission, background service or runtime dependency. Same application ID and signing certificate; 78,389 bytes (76.55 KiB). Real-device testing of the new UI and installer is pending.
+
+[Preview build verification](docs/TEST-REPORT-v0.6.md)
+
 ## Dashboard
 
 Day/night themes, large system clock and date, cached weather, native media controls, mute, Android Auto and six primary shortcuts. The car label can be edited or reset under Settings → Car name. Default: TATA PUNCH. Only Wi-Fi, Bluetooth and Location remain as the upper-right quick controls.

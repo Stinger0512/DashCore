@@ -24,6 +24,12 @@ final class MediaPolicy {
     static boolean handoffReady(boolean title, boolean queue, boolean playAction, boolean pausedOrStopped) {
         return (title || queue) && playAction && pausedOrStopped;
     }
+    /** A manual Online/Offline choice keeps the card targeted to that player,
+     * rather than a previously playing or unrelated session stealing Play. */
+    static int rankForSource(String pkg,String preferred,String last,boolean playing,boolean starting,boolean hasSong,boolean pinned){
+        if(pinned&&!pkg.equals(preferred))return -1;
+        return rank(pkg,preferred,last,playing,starting,hasSong);
+    }
     /** A playing app wins; idle unrelated sessions must never steal the preferred Play button. */
     static int rank(String pkg, String preferred, String last, boolean playing, boolean starting, boolean hasSong) {
         if (playing) return 100;

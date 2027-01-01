@@ -29,6 +29,7 @@ import android.widget.*;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * DashCore: landscape-first home activity, Android platform widgets only.
@@ -40,6 +41,8 @@ public final class MainActivity extends Activity {
     private static final int BLUETOOTH_REQUEST=704;
     private static final int INSTALL_PERMISSION_REQUEST=705;
     private static final int HOME_ROLE_REQUEST=706;
+    private static final int ESSENTIAL_PERMISSION_REQUEST=707;
+    private static final int ESSENTIAL_INSTALL_REQUEST=708;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService weatherWorker=Executors.newSingleThreadExecutor();
     private final ExecutorService appWorker=Executors.newSingleThreadExecutor();
@@ -48,6 +51,7 @@ public final class MainActivity extends Activity {
     private AudioManager audio;
     private LinearLayout root;
     private TextView clock, ampm, date, temperature, city, track, artist, muteLabel, mediaCaption, updateDetail;
+    private TextView onlineSource,offlineSource;
     private Glyph weatherIcon, playIcon, muteIcon;
     private Glyph wifiGlyph, bluetoothGlyph, locationGlyph;
     private View wifiTile, bluetoothTile, locationTile;
@@ -63,6 +67,10 @@ public final class MainActivity extends Activity {
     private final Runnable reconcileMedia=this::reconcileMediaNow;
     private UpdateClient.Release availableUpdate;
     private File pendingUpdate;
+    private EssentialPolicy.App downloadingEssential,pendingEssential;
+    private Future<?> essentialWork;
+    private int essentialRequest;
+    private String essentialStatus="";
     private MediaController controller;
     private String page="home";
     private boolean active, destroyed, night, weatherBusy, locationBusy;
@@ -115,20 +123,20 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);saverPreview=false;showHome();}
     @Override protected void onResume(){
-        super.onResume();active=true;immersive();
+        super.onResume();active=true;immersive();finishEssentialIfInstalled();
         if(page.equals("saver"))exitSaver();else render(page);
         ui.removeCallbacks(tick);ui.post(tick);resetIdle();
         ui.postDelayed(this::offerHomeSetup, 650);
     }
     @Override protected void onPause(){
-        active=false;ui.removeCallbacks(tick);ui.removeCallbacks(saver);stopLocation();
+        active=false;ui.removeCallbacks(tick);ui.removeCallbacks(saver);stopLocation();cancelEssentialDownload();
         stopMediaListening();
         if(updateProgress!=null)updateProgressHidden=true;
         dismissUpdateProgress();
         super.onPause();
     }
     @Override protected void onDestroy(){
-        destroyed=true;stopMediaListening();dismissUpdateProgress();ui.removeCallbacksAndMessages(null);stopLocation();
+        destroyed=true;cancelEssentialDownload();stopMediaListening();dismissUpdateProgress();ui.removeCallbacksAndMessages(null);stopLocation();
         weatherWorker.shutdownNow();appWorker.shutdownNow();updateWorker.shutdownNow();super.onDestroy();
     }
     @Override public void onWindowFocusChanged(boolean focus){
@@ -138,7 +146,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(page.equals("saver"))exitSaver();
-        else if(page.equals("hidden")||page.equals("saver_settings"))showSettings();
+        else if(page.equals("hidden")||page.equals("saver_settings")||page.equals("essential"))showSettings();
         else if(!page.equals("home"))showHome();
         else if(!isCurrentHome()){super.onBackPressed();}
     }
@@ -243,9 +251,11 @@ public final class MainActivity extends Activity {
         getWindow().setAttributes(w);
     }
     private void resetPage(String name){
+        if(!name.equals("essential"))cancelEssentialDownload();
         if(!name.equals("home"))stopMediaListening();
         page=name;drawerToken++;sizeScale();palette();brightness(name.equals("saver"));
         clock=ampm=date=temperature=city=track=artist=muteLabel=mediaCaption=updateDetail=null;
+        onlineSource=offlineSource=null;
         weatherIcon=playIcon=muteIcon=null;wifiGlyph=bluetoothGlyph=locationGlyph=null;wifiTile=bluetoothTile=locationTile=null;controller=null;
         root=column();root.setBackgroundColor(background);root.setPadding(px(18),px(8),px(18),px(16));
         setContentView(root);immersive();resetIdle();
@@ -256,6 +266,7 @@ public final class MainActivity extends Activity {
             case "hidden":showMore(true);break;
             case "settings":showSettings();break;
             case "saver_settings":showSaverSettings();break;
+            case "essential":showEssentialApps();break;
             case "saver":showSaver();break;
             default:showHome();
         }
@@ -335,9 +346,14 @@ public final class MainActivity extends Activity {
         w.setOnClickListener(v->weatherDialog());w.setContentDescription("Weather and city settings");
         main.addView(left,new LinearLayout.LayoutParams(0,-1,.89f));gap(main,9);
         View divider=new View(this);divider.setBackgroundColor(stroke);main.addView(divider,new LinearLayout.LayoutParams(Math.max(1,dp(1)),-1));gap(main,16);
-        LinearLayout player=column();player.setGravity(Gravity.CENTER_VERTICAL);player.setPadding(px(16),px(12),px(16),px(12));player.setBackground(rounded(card,14,false));
+        LinearLayout player=column();player.setGravity(Gravity.CENTER_VERTICAL);player.setPadding(px(16),px(8),px(16),px(8));player.setBackground(rounded(card,14,false));
         LinearLayout details=row();LinearLayout emblem=row();emblem.setGravity(Gravity.CENTER);emblem.setBackground(rounded(card2,12,false));emblem.addView(glyph("music",accent),new LinearLayout.LayoutParams(px(44),px(44)));details.addView(emblem,new LinearLayout.LayoutParams(px(75),px(75)));gap(details,16);
-        LinearLayout metadata=column();mediaCaption=label("Now playing",14,secondary,true);metadata.addView(mediaCaption,fill());gap(metadata,5);
+        LinearLayout metadata=column();LinearLayout sourceRow=row();
+        mediaCaption=label("Now playing",14,secondary,true);single(mediaCaption);sourceRow.addView(mediaCaption,new LinearLayout.LayoutParams(0,-2,1));gap(sourceRow,5);
+        onlineSource=musicSourceButton("Online",false);offlineSource=musicSourceButton("Offline",true);
+        sourceRow.addView(onlineSource,new LinearLayout.LayoutParams(px(68),px(34)));gap(sourceRow,4);
+        sourceRow.addView(offlineSource,new LinearLayout.LayoutParams(px(72),px(34)));
+        metadata.addView(sourceRow,fill());gap(metadata,5);refreshSourceButtons();
         track=label("Nothing playing",24,foreground,true);single(track);metadata.addView(track,fill());gap(metadata,5);
         artist=label("Open music player",17,secondary,false);single(artist);metadata.addView(artist,fill());
         details.addView(metadata,new LinearLayout.LayoutParams(0,-2,1));details.setOnClickListener(v->openCurrentPlayer());details.setContentDescription("Open music player");
@@ -355,6 +371,31 @@ public final class MainActivity extends Activity {
         tileRow(root,new String[]{"music","maps","video","browser","settings","more"},new String[]{"Music","Maps","Videos","Browser","Settings","More"},
             new Runnable[]{this::openSelectedMusic,()->launchShortcut(MAPS),()->launchShortcut(VIDEO),()->launchShortcut(BROWSER),this::showSettings,()->showMore(false)},90);
         updateClockAndWeather();ensureMediaListening();refreshMedia();resetIdle();
+    }
+    private TextView musicSourceButton(String text,boolean offline){
+        TextView button=label(text,13,foreground,true);button.setGravity(Gravity.CENTER);single(button);
+        button.setOnClickListener(v->switchMusicSource(offline));button.setFocusable(true);
+        return button;
+    }
+    private void refreshSourceButtons(){
+        boolean offline=offlineSelected();
+        styleSource(onlineSource,!offline,"Online music · Metrolist");
+        styleSource(offlineSource,offline,"Offline music · installed player");
+    }
+    private void styleSource(TextView button,boolean selected,String description){
+        if(button==null)return;
+        button.setSelected(selected);button.setTextColor(selected?(night?0xff181818:0xfff8f3ea):foreground);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(night?0x33ffffff:0x22000000),
+            rounded(selected?accent:card2,8,true),null));
+        button.setContentDescription(description+(selected?" · selected":""));
+    }
+    private void switchMusicSource(boolean offline){
+        if(offline){
+            try{if(offlinePackage().isEmpty()||getPackageManager().getLaunchIntentForPackage(offlinePackage())==null){chooseOfflinePlayer(false,false);return;}}
+            catch(RuntimeException ex){chooseOfflinePlayer(false,false);return;}
+        }
+        // Explicit source selection is not autoplay; Play resumes the chosen player.
+        selectMusic(offline,false);
     }
     private void titleBar(String heading,Runnable back){
         LinearLayout line=row();LinearLayout b=iconButton("back","Back",accent,back);line.addView(b,new LinearLayout.LayoutParams(px(54),px(46)));gap(line,12);
@@ -444,6 +485,7 @@ public final class MainActivity extends Activity {
         item(list,"sun","Brightness","System display settings",()->settingsIntent(Settings.ACTION_DISPLAY_SETTINGS),null);
         item(list,"cloud","Weather location",place.isEmpty()?"Choose city or use approximate location":place,this::weatherDialog,null);
         item(list,"music","Music player",musicSummary(),()->chooseMusicPlayer(false),null);
+        item(list,"download","Essential apps","Install official apps · no browser needed",this::showEssentialApps,null);
         item(list,"apps","Hidden apps","Manage apps hidden from More",()->showMore(true),null);
         updateDetail=item(list,"download","Software update",updateDescription(),this::softwareUpdate,null);
         item(list,"apps","Default Home app",homeStatus(),this::requestHome,null);
@@ -451,9 +493,103 @@ public final class MainActivity extends Activity {
         item(list,"settings","Android settings","Wi-Fi, Bluetooth, sound, apps and system controls",()->settingsIntent(Settings.ACTION_SETTINGS),null);
         item(list,"settings","Device information","Android "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL, this::deviceInfo,null);
     }
+    private void showEssentialApps(){
+        resetPage("essential");titleBar("Essential apps",this::showSettings);
+        LinearLayout list=scrollContent();
+        TextView intro=label("Install recommended apps while parked. Downloads use the official publishers; Android asks for confirmation.",14,secondary,false);
+        intro.setPadding(px(4),0,px(4),px(10));list.addView(intro,fill());
+        for(EssentialPolicy.App app:EssentialPolicy.App.values()){
+            boolean installed=EssentialClient.installed(this,app);
+            boolean unsupported=Build.VERSION.SDK_INT<app.minApi;
+            String detail=app.role+" · "+(installed?"Installed · tap to open":unsupported?"Requires Android API "+app.minApi:
+                downloadingEssential==app?"Downloading & verifying… tap to cancel":
+                pendingEssential==app?"Ready · tap to install":"Tap to install");
+            item(list,"download",app.title,detail,()->essentialAppClicked(app),null);
+        }
+        if(!essentialStatus.isEmpty()){TextView status=label(essentialStatus,14,secondary,false);status.setPadding(px(4),px(3),px(4),0);list.addView(status,fill());}
+    }
+    private void essentialAppClicked(EssentialPolicy.App app){
+        if(EssentialClient.installed(this,app)){
+            if(!launchPackage(app.pkg))toast("Installed app cannot be opened");
+            return;
+        }
+        if(Build.VERSION.SDK_INT<app.minApi){toast("This release requires a newer Android version");return;}
+        if(downloadingEssential==app){cancelEssentialDownload();essentialStatus="Download cancelled";showEssentialApps();return;}
+        if(downloadingEssential!=null||updateBusy){toast("Wait for the current download or cancel it");return;}
+        if(pendingEssential==app&&EssentialClient.installedFile(this).isFile()){offerEssentialInstall(app);return;}
+        new AlertDialog.Builder(this).setTitle("Install "+app.title+"?")
+            .setMessage("Source: "+app.source()+"\n\n"+(app==EssentialPolicy.App.VIA?
+                "The publisher offers a direct APK over HTTPS; a public SHA-256 digest is not supplied. DashCore checks the signed package identity.":
+                "DashCore selects the official stable APK and verifies its published SHA-256 and signed package identity.")+
+                "\nAndroid will ask for installation confirmation. Internet and storage are required.")
+            .setPositiveButton("Download & install",(d,w)->downloadEssential(app))
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void downloadEssential(EssentialPolicy.App app){
+        if(destroyed||!active||!page.equals("essential")||downloadingEssential!=null||updateBusy)return;
+        downloadingEssential=app;pendingEssential=null;essentialStatus="";int request=++essentialRequest;
+        showEssentialApps();
+        essentialWork=updateWorker.submit(()->{
+            try{
+                EssentialClient.download(getApplicationContext(),app);
+                ui.post(()->{
+                    if(destroyed||essentialRequest!=request)return;
+                    downloadingEssential=null;essentialWork=null;pendingEssential=app;
+                    essentialStatus=app.title+" · downloaded";
+                    if(active&&page.equals("essential")){showEssentialApps();offerEssentialInstall(app);}
+                });
+            }catch(Exception ex){
+                ui.post(()->{
+                    if(destroyed||essentialRequest!=request)return;
+                    downloadingEssential=null;essentialWork=null;pendingEssential=null;
+                    essentialStatus=ex instanceof SecurityException?"APK verification failed; installation blocked.":
+                        "Download failed or APK is incompatible. Check internet, storage and Android version.";
+                    if(active&&page.equals("essential"))showEssentialApps();
+                });
+            }
+        });
+    }
+    private void cancelEssentialDownload(){
+        if(downloadingEssential==null)return;
+        essentialRequest++;downloadingEssential=null;essentialStatus="Download cancelled";
+        if(essentialWork!=null){essentialWork.cancel(true);essentialWork=null;}
+    }
+    private void offerEssentialInstall(EssentialPolicy.App app){
+        if(destroyed||!active||!page.equals("essential")||pendingEssential!=app)return;
+        if(EssentialClient.installed(this,app)){pendingEssential=null;showEssentialApps();return;}
+        if(!canInstallUpdates()){
+            new AlertDialog.Builder(this).setTitle("Allow app installation")
+                .setMessage("Android requires permission for DashCore to open its verified download in the package installer. Enable Allow from this source, then return. You can turn this permission off again after installation.")
+                .setPositiveButton("Open permission settings",(d,w)->{
+                    try{startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),ESSENTIAL_PERMISSION_REQUEST);}
+                    catch(RuntimeException e){toast("Installer permission settings unavailable");}
+                }).setNegativeButton("Later",null).show();
+        }else launchEssentialInstaller();
+    }
+    private void finishEssentialIfInstalled(){
+        if(pendingEssential!=null&&EssentialClient.installed(this,pendingEssential)){
+            essentialStatus=pendingEssential.title+" installed";pendingEssential=null;
+            EssentialClient.installedFile(this).delete();
+        }
+    }
+    private void launchEssentialInstaller(){
+        EssentialPolicy.App app=pendingEssential;
+        if(destroyed||!page.equals("essential")||app==null||!EssentialClient.installedFile(this).isFile()||!canInstallUpdates())return;
+        if(EssentialClient.installed(this,app)){pendingEssential=null;showEssentialApps();return;}
+        Uri uri=UpdateFileProvider.ESSENTIAL_URI;
+        Intent installer=new Intent(Intent.ACTION_INSTALL_PACKAGE,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        installer.putExtra(Intent.EXTRA_RETURN_RESULT,true);
+        installer.setClipData(ClipData.newRawUri("Essential app",uri));
+        try{startActivityForResult(installer,ESSENTIAL_INSTALL_REQUEST);}
+        catch(ActivityNotFoundException|SecurityException e){
+            Intent fallback=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,UpdateClient.MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            fallback.setClipData(ClipData.newRawUri("Essential app",uri));
+            if(!open(fallback))toast("Android package installer unavailable");
+        }
+    }
     private String installedVersion(){
         try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
-        catch(Exception e){return "0.5.1";}
+        catch(Exception e){return "0.6";}
     }
     private boolean canInstallUpdates(){
         try{return Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls();}
@@ -484,6 +620,7 @@ public final class MainActivity extends Activity {
     private boolean showUpdateResult(){return active&&!destroyed&&page.equals("settings")&&!updateProgressHidden;}
 
     private void softwareUpdate(){
+        if(downloadingEssential!=null){toast("Finish the app download first");return;}
         if(updateBusy){showUpdateProgress();return;}
         if(pendingUpdate!=null&&pendingUpdate.isFile()){offerInstall();return;}
         if(availableUpdate!=null){offerDownload(availableUpdate);return;}
@@ -706,8 +843,18 @@ public final class MainActivity extends Activity {
     private void selectMusic(boolean offline,boolean launchAfter){
         if(MediaAccess.instance!=null)MediaAccess.instance.cancelHandoff();
         if(resumeAttempt!=null){resumeAttempt.cancel();resumeAttempt=null;resumePackage="";}
-        prefs.edit().putBoolean("offlineSelected",offline).apply();
-        controller=null;mediaFeedback="";refreshMedia();
+        String previous=preferredMusicPackage(),selected=MediaPolicy.selectedPackage(offline,offlinePackage());
+        if(!previous.equals(selected)&&mediaMonitor!=null){
+            for(MediaController old:mediaMonitor.sessions())try{
+                if(previous.equals(old.getPackageName())){
+                    PlaybackState state=old.getPlaybackState();
+                    if(MediaResume.starting(state)&&(state.getActions()&(PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE))!=0)
+                        old.getTransportControls().pause();
+                }
+            }catch(RuntimeException ignored){}
+        }
+        prefs.edit().putBoolean("offlineSelected",offline).putBoolean("musicSourcePinned",true).apply();
+        controller=null;mediaFeedback="";refreshSourceButtons();refreshMedia();
         if(launchAfter)openSelectedMusic();else if(page.equals("settings"))showSettings();
     }
     /** Show identifiable local music apps first. Never silently assume a vendor package. */
@@ -755,6 +902,17 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==HOME_ROLE_REQUEST){toast(isCurrentHome()?"DashCore is default Home":"Home selection unchanged");return;}
+        if(request==ESSENTIAL_PERMISSION_REQUEST){
+            if(canInstallUpdates()&&pendingEssential!=null&&page.equals("essential"))launchEssentialInstaller();
+            else toast("Allow app installation, then tap the app again.");
+            return;
+        }
+        if(request==ESSENTIAL_INSTALL_REQUEST){
+            finishEssentialIfInstalled();
+            if(pendingEssential!=null)essentialStatus="Installation not completed · tap app to retry";
+            if(active&&page.equals("essential"))showEssentialApps();
+            return;
+        }
         if(request==INSTALL_PERMISSION_REQUEST){
             awaitingInstallPermission=false;
             if(pendingUpdate!=null&&canInstallUpdates())launchUpdateInstaller();
@@ -794,7 +952,7 @@ public final class MainActivity extends Activity {
             PlaybackState state=c.getPlaybackState();MediaMetadata meta=c.getMetadata();
             boolean playing=MediaResume.playing(state),starting=MediaResume.starting(state)&&!playing;
             boolean hasSong=meta!=null&&!TextUtils.isEmpty(meta.getString(MediaMetadata.METADATA_KEY_TITLE));
-            int r=MediaPolicy.rank(c.getPackageName(),preferred,last,playing,starting,hasSong);
+            int r=MediaPolicy.rankForSource(c.getPackageName(),preferred,last,playing,starting,hasSong,prefs.getBoolean("musicSourcePinned",false));
             if(r>rank){rank=r;best=c;}
         }catch(RuntimeException ignored){}
         return best;

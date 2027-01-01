@@ -29,7 +29,8 @@
 - [ ] Confirm retained settings, Home/ACC behavior and media access in detail.
 - [ ] Confirm installed patch can check for updates under the old repository name.
 - [x] Owner approved rename; same repository renamed to DashCore. New latest-release API, asset URL metadata and old API redirects verified.
-- [ ] Check updates on device after rename and verify the next real release when available.
+- [x] Owner reported the post-rename in-app update check worked correctly on the physical head unit.
+- [ ] Verify installation of the next real release.
 - [ ] Optional real-device RAM measurement separate from APK size; the earlier v0.5 cached background observation was 16 MB. No v0.5.1 device RAM ceiling or runtime performance has been established.
 
 The simulated endpoint tests and compiled APK verification are not an end-to-end test on this head unit. Owner feedback confirms installation and basic operation; no physical stereo or emulator was attached to the build environment. Post-rename in-app testing is still pending.

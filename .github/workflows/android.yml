@@ -100,7 +100,7 @@ jobs:
             gh release create "$tag" "$apk#DashCore stable APK" "$roaddeck#RoadDeck compatibility APK (identical bytes)" "$legacy#DriveLite compatibility APK (identical bytes)" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "DashCore $tag — Repository Migration Patch" \
+              --title "DashCore $tag — Music Source & Essential Apps" \
               --latest \
               --notes-file docs/RELEASE-NOTES.md
           fi

@@ -1,7 +1,7 @@
 # DashCore privacy policy
 
 **Developer:** Shivansh Singh  
-**Applies to:** DashCore v0.5.1 (Android package `com.drivelite.launcher`)  
+**Applies to:** DashCore v0.5.1 and the v0.6 preview (Android package `com.drivelite.launcher`)  
 **Effective:** 1 January 2027
 
 DashCore is a local-first launcher. It has no account, analytics, ads, advertising SDK or developer-operated telemetry service.
@@ -16,6 +16,7 @@ None of the above is sent to a DashCore developer server. Clearing app data or u
 
 - **Weather:** When a city is searched, the typed city name is sent via HTTPS to Open-Meteo's geocoding service. Forecast requests send latitude and longitude rounded to two decimal places. Optional approximate device location may be obtained once, and Android's OS geocoder may be used to name it. Weather is cached; automatic refresh attempts occur at most once every 30 minutes while DashCore is active (manual refresh is separate). No background location tracking. Open-Meteo receives standard connection information such as the request IP; see its [terms and privacy information](https://open-meteo.com/en/terms). Choose a manual city without granting location access, or disable weather.
 - **Software update:** A user-initiated check requests release metadata from GitHub at the approved DashCore repository path or the legacy DriveLite path if the initial request fails. A user-approved download retrieves the signed APK via HTTPS, verifies the package, version, SHA-256 and signer, then hands it to Android's installer. GitHub receives standard connection information; see [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Essential apps (v0.6):** When the user confirms a download, DashCore requests release metadata and APKs from the three specified official GitHub repositories, or Via's official global HTTPS APK from `res.viayoo.com`. Providers receive standard connection information. A temporary file is verified in private cache, and the app hands the APK to Android's package installer with user confirmation. No account, app inventory, background download or third-party APK is transmitted by DashCore. Leaving the installer menu cancels an ongoing download.
 - **External apps:** Music, videos, navigation, browsing and Android Auto open separate apps. Their permissions, network traffic, content and privacy policies are their own responsibility.
 
 ## Android access

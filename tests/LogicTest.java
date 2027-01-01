@@ -169,6 +169,37 @@ public final class LogicTest {
             UpdatePolicy.withRepositoryFallback(address->{calls.add(address);throw new InterruptedException("cancelled");});
             check(false,"cancellation must propagate");
         }catch(InterruptedException expected){check(calls.size()==1,"no alternate request on cancellation");}
+        check(MediaPolicy.rankForSource("oem.music",MediaPolicy.METROLIST,"",true,false,true,true)<0,"explicit online choice rejects previous offline playback");
+        check(MediaPolicy.rankForSource(MediaPolicy.METROLIST,MediaPolicy.METROLIST,"",false,false,true,true)>0,"explicit online selection targets Metrolist");
+        check(MediaPolicy.rankForSource(MediaPolicy.METROLIST,"oem.music","",true,false,true,true)<0,"explicit offline choice rejects old online player");
+        check(MediaPolicy.rankForSource("oem.music","oem.music","",true,false,true,true)>0,"explicit offline selection targets offline player");
+        check(MediaPolicy.rankForSource(MediaPolicy.NEWPIPE,MediaPolicy.METROLIST,"",true,false,true,false)==100,"old behavior until explicit choice");
+        EssentialPolicy.App head=EssentialPolicy.App.HEADUNIT, metro=EssentialPolicy.App.METROLIST, pipe=EssentialPolicy.App.NEWPIPE, via=EssentialPolicy.App.VIA;
+        String ht="v.4.2.3",hn="com.andrerinas.headunitrevived_4.2.3.apk",hu="https://github.com/andreknieriem/open-headunit/releases/download/"+ht+"/"+hn;
+        check(head.api().contains("/releases?per_page=10"),"Headunit list permits skipping mislabeled beta");
+        check(head.version("v.4.3.0-beta1").isEmpty(),"reject beta tag even if GitHub marks stable");
+        check(head.version("v.4.2.3").equals("4.2.3"),"valid official Headunit stable");
+        check(head.trusted(ht,hn,hu,23321723,digest),"exact Headunit official APK accepted");
+        check(!head.trusted(ht,hn.replace(".apk","_debug.apk"),hu,23321723,digest),"reject debug APK");
+        check(!head.trusted(ht,hn,hu.replace("andreknieriem","third-party"),23321723,digest),"reject mirror");
+        check(!head.trusted(ht,hn,hu+"?x=1",23321723,digest),"reject URL variation");
+        check(!head.trusted(ht,hn,hu,EssentialPolicy.MAX_APK+1,digest),"reject oversized APK");
+        check(!head.trusted(ht,hn,hu,23321723,""),"require official digest");
+        String mt="v14.2.1",mu="https://github.com/MetrolistGroup/Metrolist/releases/download/"+mt+"/";
+        check(metro.trusted(mt,"Metrolist.apk",mu+"Metrolist.apk",17405267,digest),"official regular Metrolist APK");
+        check(!metro.trusted(mt,"Metrolist-foss.apk",mu+"Metrolist-foss.apk",16269560,digest),"reject alternate FOSS variant");
+        check(!metro.trusted(mt,"metrolist-desktop-linux-arm64-14.2.1.AppImage",mu+"metrolist-desktop-linux-arm64-14.2.1.AppImage",17405267,digest),"reject desktop artifact");
+        String pt="v0.29.4",pn="NewPipe_v0.29.4.apk",pu="https://github.com/TeamNewPipe/NewPipe/releases/download/"+pt+"/"+pn;
+        check(pipe.trusted(pt,pn,pu,17554749,digest),"official NewPipe APK");
+        check(!pipe.trusted(pt,"NewPipe_v0.29.3.apk",pu,17554749,digest),"reject mismatched tag");
+        check(metro.minApi==24&&pipe.minApi==23&&head.minApi==21,"current upstream compatibility baseline");
+        check(via.source().equals(EssentialPolicy.VIA_URL),"official global Via URL");
+        check(EssentialPolicy.viaRedirect(new java.net.URL(EssentialPolicy.VIA_URL)),"allow direct Via HTTPS");
+        check(!EssentialPolicy.viaRedirect(new java.net.URL("http://res.viayoo.com/v1/via-release.apk")),"reject cleartext");
+        check(!EssentialPolicy.viaRedirect(new java.net.URL("https://res.viayoo.com.evil.test/via-release.apk")),"reject host spoofing");
+        check(!EssentialPolicy.viaRedirect(new java.net.URL("https://res.viayoo.com@evil.test/via-release.apk")),"reject userinfo spoofing");
+        check(!EssentialPolicy.viaRedirect(new java.net.URL("https://res.viayoo.com:8443/via-release.apk")),"reject port override");
+        check(!EssentialPolicy.viaRedirect(new java.net.URL("https://res.viayoo.com/via-release.apk#x")),"reject fragment");
         System.out.println("PASS: "+n+" dashboard logic assertions");
     }
 }

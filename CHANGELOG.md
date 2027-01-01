@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6 — preview (pending release approval)
+
+Home music Online/Offline source buttons and Settings → Essential apps. Official direct APK downloads with stable asset selection, checksum validation where published, signed package and ABI checking, Android installation confirmation. No new permissions or services. Signed build verified locally; physical testing pending.
+
 ## [0.5.1](https://github.com/Stinger0512/DashCore/releases/tag/v0.5.1) — 2027-01-01
 
 DashCore branding, D monogram, dual-address GitHub updater compatibility, same-package/same-signer upgrade and staged repository rename. Identical RoadDeck/DriveLite compatibility APKs. No new dashboard features. Built and locally verified. Owner-reported physical installation and basic operation confirmed; existing repository renamed to `Stinger0512/DashCore` on 1 January 2027. New release endpoint, asset metadata and legacy API redirects verified. Post-rename in-app update check pending.

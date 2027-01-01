@@ -29,10 +29,17 @@ final class UpdateClient {
         String h=url.getHost().toLowerCase(Locale.ROOT);
         return h.equals("github.com")||h.equals("api.github.com")||h.equals("release-assets.githubusercontent.com")||h.equals("objects.githubusercontent.com")||h.equals("github-releases.githubusercontent.com");
     }
-    private static HttpsURLConnection connect(String address,String accept) throws Exception {
+    static HttpsURLConnection connect(String address,String accept) throws Exception {
+        return connect(address,accept,false);
+    }
+    static HttpsURLConnection connectVia(String address) throws Exception {
+        if(!EssentialPolicy.VIA_URL.equals(address))throw new IOException("Unexpected Via source");
+        return connect(address,"application/octet-stream",true);
+    }
+    private static HttpsURLConnection connect(String address,String accept,boolean via) throws Exception {
         URL url=new URL(address);
         for(int redirect=0;redirect<=5;redirect++){
-            if(!allowed(url))throw new IOException("Unsafe download redirect");
+            if(!(via?EssentialPolicy.viaRedirect(url):allowed(url)))throw new IOException("Unsafe download redirect");
             HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestProperty("User-Agent","DashCore-Android");c.setRequestProperty("Accept",accept);
             int code;
@@ -40,7 +47,7 @@ final class UpdateClient {
             if(code==200)return c;
             String location=c.getHeaderField("Location");c.disconnect();
             if(code>=300&&code<400&&location!=null){url=new URL(url,location);continue;}
-            throw new IOException("GitHub HTTP "+code);
+            throw new IOException("Download HTTP "+code);
         }
         throw new IOException("Too many redirects");
     }
@@ -99,7 +106,7 @@ final class UpdateClient {
             if(c!=null)c.disconnect();if(temp.exists())temp.delete();
         }
     }
-    private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
+    static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
     @SuppressWarnings("deprecation")
     private static long versionCode(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
     @SuppressWarnings("deprecation")
