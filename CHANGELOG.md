@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased — 0.5.1 planned](docs/PATCH-NOTES-v0.5.1.md)
+
+DashCore name, dual-address GitHub updater compatibility, same-package/same-signer upgrade and staged repository rename. No new features planned. Not built or released yet.
+
 ## [0.5](https://github.com/Stinger0512/DriveLite/releases/tag/v0.5) — 2026-12-30
 
 First stable release. Custom car name, compact screensaver settings, system brightness, remembered online/offline music source, cold-player handoff, one-shot update relaunch for eligible legacy head units, removed generic shortcut customization UI, lower-frequency foreground dashboard status checks, MIT license and credits. Non-debuggable signed APK. Retains old package ID, signing certificate and compatibility download alias.

@@ -15,6 +15,10 @@ RoadDeck (formerly DriveLite) is designed around a simple landscape dashboard fo
 
 From v0.4: open Settings → Software update, approve the download, and install over the existing app. No uninstall or data reset is required. The permanent [direct download](https://github.com/Stinger0512/DriveLite/raw/refs/heads/main/downloads/DriveLite-latest.apk) is identical to the signed release. The historical compatibility alias `DriveLite-v0.5-test.apk` has exactly the same bytes and is included only because old versions require that asset name. This is a **stable GitHub release**, not a prerelease.
 
+## Upcoming patch
+
+**DashCore v0.5.1 — Rebranding & Repository Migration Patch (planned).** The next patch will prepare the app for a later repository rename without adding new features. [Read the patch notes and migration plan](docs/PATCH-NOTES-v0.5.1.md). The current v0.5 download and repository address are unchanged.
+
 ## Dashboard
 
 Day/night themes, large system clock and date, cached weather, native media controls, mute, Android Auto and six primary shortcuts. The car label can be edited or reset under Settings → Car name. Default: TATA PUNCH. Only Wi-Fi, Bluetooth and Location remain as the upper-right quick controls.
