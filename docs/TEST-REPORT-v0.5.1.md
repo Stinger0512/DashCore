@@ -13,6 +13,13 @@
 - APK size **70,173 bytes (68.53 KiB)**, compared with v0.5's 70,197 bytes. SHA-256 `624541a19260b3c99bdf3ea727e68e922c4eb22dfadcc6822656d2f1a88bf89e`.
 - Three versioned release filenames and permanent download were verified byte-identical; all historical and current APK checksums pass.
 
+## GitHub release verification
+
+- [GitHub Actions run 53088603108](https://github.com/Stinger0512/DriveLite/actions/runs/53088603108) completed successfully, including the independent Android build, APK signature/badging checks and release publication.
+- [v0.5.1](https://github.com/Stinger0512/DriveLite/releases/tag/v0.5.1) is the latest stable release (not a draft or prerelease). Release commit: `37097da5c72ecb63bf22908605fd8c7f675b7749`.
+- GitHub release metadata confirms all three uploaded assets are 70,173 bytes with SHA-256 `624541a19260b3c99bdf3ea727e68e922c4eb22dfadcc6822656d2f1a88bf89e`, and the RoadDeck alias has the exact pre-rename URL recognized by v0.5.
+- This verifies the live release metadata, not installation on the stereo.
+
 ## Pending physical and migration checks
 
 - [ ] While parked, run Settings → Software update on RoadDeck v0.5; install the official patch without uninstalling.

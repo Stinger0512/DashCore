@@ -1,6 +1,6 @@
 # DashCore v0.5.1 — Rebranding & Repository Migration Patch
 
-**Status:** Signed patch built and locally verified. Stable release publication is handled by GitHub Actions from main. Physical update and the repository rename remain pending.  
+**Status:** Stable v0.5.1 published and verified on GitHub. Physical update and the repository rename remain pending.  
 **Plan date:** 1 January 2027  
 **Developer:** Shivansh Singh  
 **License:** MIT
@@ -66,6 +66,7 @@ The RAM goal remains approximately 20 MB; the v0.5 device photo recorded 16 MB *
 - [ ] Current GitHub release list remains reachable before rename; renamed repository and its assets are reachable afterward.
 - [ ] Existing dashboard and settings appear unchanged. No new services, permissions, dependencies or continuous update checks.
 - [x] APK size, digest, non-debuggable manifest and v1/v2 signatures verified.
+- [x] GitHub Actions passed and published stable v0.5.1 on DriveLite. All three release assets are uploaded and their published SHA-256/size match the signed local APK.
 - [ ] Record the real device's cached/foreground RAM observations separately if measured.
 
 ## Compatibility limitation
