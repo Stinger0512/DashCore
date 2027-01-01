@@ -1,0 +1,57 @@
+name: Verify and release DashCore v0.6.3
+on:
+  push:
+    branches: [release-v0.6.3, main]
+    paths:
+      - '.github/workflows/release-v063.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/release-v0.6.3' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify signed artifact checksums and aliases
+        run: |
+          set -euo pipefail
+          for apk in downloads/DashCore-v0.6.3.apk downloads/RoadDeck-v0.6.3.apk downloads/DriveLite-v0.6.3-test.apk downloads/DriveLite-latest.apk; do
+            test "$(wc -c < "$apk")" -eq 90653
+            printf '%s  %s\n' fc29c12a3d99feceeda78ab16f41d7b6cce2e27971968b5419cc2426337bd650 "$apk" | sha256sum -c -
+          done
+          bash tests/run-checks.sh
+      - name: Verify exact recommended official F-Droid artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="$(mktemp --suffix=.apk)"
+          trap 'rm -f "$file"' EXIT
+          curl --fail --silent --show-error --proto '=https' --max-time 60 --max-filesize 3712830 --user-agent 'DashCore-release-check' 'https://f-droid.org/repo/ch.blinkenlights.android.vanilla_13200.apk' --output "$file"
+          test "$(wc -c < "$file")" -eq 3712830
+          printf '%s  %s\n' 0150f08387032ed3d5a5952dbe13646bff2878f01c2c9267e6dc32ecb8747003 "$file" | sha256sum -c -
+          unzip -tq "$file"
+          echo 'Official pinned Vanilla Music APK verified'
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publish stable signed APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v0.6.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing overwrite.'
+            exit 1
+          fi
+          gh release create v0.6.3 downloads/DashCore-v0.6.3.apk downloads/RoadDeck-v0.6.3.apk downloads/DriveLite-v0.6.3-test.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title 'DashCore v0.6.3 — Stable music compatibility update' --notes-file docs/RELEASE-NOTES-v0.6.3.md
