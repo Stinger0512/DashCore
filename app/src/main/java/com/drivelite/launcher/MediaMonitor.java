@@ -14,7 +14,7 @@ final class MediaMonitor {
     private final ComponentName access;
     private final Handler handler;
     private final Runnable changed;
-    private boolean listening;
+    private boolean listening, subscribed;
     private final Map<MediaSession.Token, Watch> watches = new LinkedHashMap<>();
     private final MediaSessionManager.OnActiveSessionsChangedListener listener = sessions -> replace(sessions);
 
@@ -26,16 +26,23 @@ final class MediaMonitor {
     }
 
     boolean isListening() { return listening; }
+    boolean isSubscribed() { return subscribed; }
     void start() {
-        if (listening || manager == null) return;
+        if(listening||manager==null)return;
+        // Some legacy ROMs allow session enumeration even when the NLS callback
+        // or native session-list registration is unavailable.
         try {
-            manager.addOnActiveSessionsChangedListener(listener, access, handler);
-            listening = true;
-            refresh();
-        } catch (RuntimeException e) { stop(); }
+            List<MediaController> snapshot=manager.getActiveSessions(access);
+            listening=true;
+            try {
+                manager.addOnActiveSessionsChangedListener(listener,access,handler);
+                subscribed=true;
+            }catch(RuntimeException ignored){}
+            replace(snapshot);
+        }catch(RuntimeException e){stop();}
     }
     void refresh() {
-        if (!listening) return;
+        if(!listening)return;
         try { replace(manager.getActiveSessions(access)); }
         catch (RuntimeException e) { stop(); changed.run(); }
     }
@@ -65,10 +72,10 @@ final class MediaMonitor {
         changed.run();
     }
     void stop() {
-        if (listening && manager != null) {
+        if (subscribed && manager != null) {
             try { manager.removeOnActiveSessionsChangedListener(listener); } catch (RuntimeException ignored) {}
         }
-        listening = false;
+        listening = subscribed = false;
         for (Watch watch : watches.values()) watch.close();
         watches.clear();
     }

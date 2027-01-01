@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     private AlertDialog updateProgress;
     private boolean updateProgressHidden;
     private MediaMonitor mediaMonitor;
+    private int musicGrant=MediaPolicy.ACCESS_UNKNOWN;
     private MediaResume resumeAttempt;
     private String resumePackage="";
     private String mediaFeedback="";
@@ -124,6 +125,7 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);saverPreview=false;showHome();}
     @Override protected void onResume(){
         super.onResume();active=true;immersive();finishEssentialIfInstalled();
+        musicGrant=MediaAccess.grant(this);MediaAccess.reconnect(this,musicGrant);
         if(page.equals("saver"))exitSaver();else render(page);
         ui.removeCallbacks(tick);ui.post(tick);resetIdle();
         ui.postDelayed(this::offerHomeSetup, 650);
@@ -831,7 +833,8 @@ public final class MainActivity extends Activity {
         ArrayList<String> choices=new ArrayList<>();
         choices.add("Online · Metrolist");choices.add("Offline · "+(offlinePackage().isEmpty()?"Choose installed player":appLabel(offlinePackage())));
         choices.add("Change offline player");
-        choices.add("Music controls access · "+(MediaAccess.instance==null?"Not connected":"Connected"));
+        musicGrant=MediaAccess.grant(this);
+        choices.add("Music controls access · "+(musicGrant==MediaPolicy.ACCESS_GRANTED?"Granted":musicGrant==MediaPolicy.ACCESS_DENIED?"Not enabled":"Unconfirmed"));
         new AlertDialog.Builder(this).setTitle("Music player")
             .setItems(choices.toArray(new String[0]),(d,i)->{
                 if(i==0){selectMusic(false,launchAfter);}
@@ -854,7 +857,9 @@ public final class MainActivity extends Activity {
             }catch(RuntimeException ignored){}
         }
         prefs.edit().putBoolean("offlineSelected",offline).putBoolean("musicSourcePinned",true).apply();
-        controller=null;mediaFeedback="";refreshSourceButtons();refreshMedia();
+        controller=null;mediaFeedback="";refreshSourceButtons();ensureMediaListening();
+        MediaAccess.reconnect(this,musicGrant);
+        if(mediaMonitor!=null)mediaMonitor.refresh();refreshMedia();
         if(launchAfter)openSelectedMusic();else if(page.equals("settings"))showSettings();
     }
     /** Show identifiable local music apps first. Never silently assume a vendor package. */
@@ -935,9 +940,22 @@ public final class MainActivity extends Activity {
     private void refreshMute(){boolean muted=isMuted();if(muteIcon!=null)muteIcon.kind(muted?"mute":"volume");if(muteLabel!=null)muteLabel.setText(muted?"Unmute":"Mute");}
     private void ensureMediaListening(){
         if(!active||destroyed||!page.equals("home")||mediaMonitor==null)return;
-        if(MediaAccess.instance==null){
+        int before=musicGrant;musicGrant=MediaAccess.grant(this);
+        if(musicGrant==MediaPolicy.ACCESS_DENIED){
             if(mediaMonitor.isListening()){mediaMonitor.stop();refreshMedia();}
         }else if(!mediaMonitor.isListening())mediaMonitor.start();
+        else if(!mediaMonitor.isSubscribed())mediaMonitor.refresh();
+        if(before!=musicGrant)refreshMedia();
+    }
+    private boolean needsMusicPermission(){
+        return MediaPolicy.promptForAccess(musicGrant,mediaMonitor!=null&&mediaMonitor.isListening());
+    }
+    private String noSessionHint(boolean cached){
+        if(needsMusicPermission())return "Enable music access";
+        if(preferredMusicPackage().isEmpty())return "Choose offline music player";
+        if(offlineSelected())return appLabel(preferredMusicPackage())+" · tap Play";
+        if(mediaMonitor!=null&&!mediaMonitor.isListening())return "Music access reconnecting · tap Play";
+        return cached?"Press Play to resume":appLabel(preferredMusicPackage())+" · press Play";
     }
     private void stopMediaListening(){
         if(mediaMonitor!=null)mediaMonitor.stop();
@@ -988,7 +1006,7 @@ public final class MainActivity extends Activity {
             boolean cached=last.equals(preferredMusicPackage())&&!title.isEmpty();
             mediaCaption.setText(cached?"Last played":"Now playing");
             track.setText(cached?title:"Nothing playing");
-            artist.setText(!mediaFeedback.isEmpty()?mediaFeedback:MediaAccess.instance==null?"Enable music access":cached?"Press Play to resume":(preferredMusicPackage().isEmpty()?"Choose offline music player":appLabel(preferredMusicPackage())+" · press Play"));
+            artist.setText(!mediaFeedback.isEmpty()?mediaFeedback:noSessionHint(cached));
             playIcon.kind("play");
         }else try{
             MediaMetadata meta=controller.getMetadata();String title=meta==null?null:meta.getString(MediaMetadata.METADATA_KEY_TITLE);String name=meta==null?null:meta.getString(MediaMetadata.METADATA_KEY_ARTIST);
@@ -1005,7 +1023,7 @@ public final class MainActivity extends Activity {
         refreshMute();
     }
     private void reconcileMediaNow(){
-        if(active&&!destroyed&&page.equals("home")&&mediaMonitor!=null)mediaMonitor.refresh();
+        if(active&&!destroyed&&page.equals("home")&&mediaMonitor!=null){ensureMediaListening();mediaMonitor.refresh();}
     }
     private void reconcileSoon(){
         ui.removeCallbacks(reconcileMedia);
@@ -1018,28 +1036,52 @@ public final class MainActivity extends Activity {
     private void transport(String action){
         if(resumeAttempt!=null){toast("Starting music player…");return;}
         if(MediaAccess.instance!=null)MediaAccess.instance.cancelHandoff();
-        ensureMediaListening();
+        ensureMediaListening();MediaAccess.reconnect(this,musicGrant);
+        // Fresh registry snapshot on a user tap; no dependence on NLS instance.
+        if(mediaMonitor!=null)mediaMonitor.refresh();
         controller=selectMedia();
+        String preferred=preferredMusicPackage();
+        boolean offline=offlineSelected();
         if(controller!=null)try{
             MediaController.TransportControls c=controller.getTransportControls();
-            if(action.equals("prev")){c.skipToPrevious();feedback("Previous track…");}
-            else if(action.equals("next")){c.skipToNext();feedback("Next track…");}
-            else{
-                PlaybackState state=controller.getPlaybackState();
-                if(MediaResume.starting(state)){c.pause();feedback("Pausing…");}
+            PlaybackState state=controller.getPlaybackState();
+            long actions=state==null?0:state.getActions();
+            long expected=action.equals("prev")?PlaybackState.ACTION_SKIP_TO_PREVIOUS:
+                action.equals("next")?PlaybackState.ACTION_SKIP_TO_NEXT:
+                MediaResume.starting(state)?PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE:
+                PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PLAY_PAUSE;
+            // Old local players may advertise a session but not transport actions.
+            if(offline&&(actions&expected)==0){
+                if(MediaButtons.session(controller,preferred,action)){feedback("Command sent…");reconcileSoon();return;}
+            }else{
+                if(action.equals("prev")){c.skipToPrevious();feedback("Previous track…");}
+                else if(action.equals("next")){c.skipToNext();feedback("Next track…");}
+                else if(MediaResume.starting(state)){c.pause();feedback("Pausing…");}
                 else{startResume(controller.getPackageName(),controller);return;}
+                reconcileSoon();return;
             }
-            // Immediate visual acknowledgment; actual state follows callbacks, with bounded reconciliation for OEMs.
-            reconcileSoon();return;
         }catch(RuntimeException ignored){}
-        if(MediaAccess.instance==null){new AlertDialog.Builder(this).setTitle("Music controls").setMessage("Enable optional notification access for playback controls and song details.")
-            .setPositiveButton("Enable",(d,i)->notificationPermission()).setNeutralButton("Open music",(d,i)->openPreferredPlayer(preferredMusicPackage())).setNegativeButton("Cancel",null).show();return;}
-        if(!action.equals("toggle")){toast("Press Play to start the music player");return;}
-        String preferred=preferredMusicPackage();
         if(preferred.isEmpty()){chooseOfflinePlayer(true,false);return;}
-        // With no active session, open the selected player once and wait for its known queue.
+        // For an OEM player without a session, try its own exported media endpoint.
+        // An accepted command is not proof of actual playback, so do not fake metadata.
+        if(offline&&MediaButtons.send(this,preferred,action)){
+            feedback("Command sent · player controls");reconcileSoon();return;
+        }
+        if(needsMusicPermission()){
+            new AlertDialog.Builder(this).setTitle("Music controls").setMessage("Enable optional notification access for playback controls and song details.")
+                .setPositiveButton("Enable",(d,i)->notificationPermission()).setNeutralButton("Open music",(d,i)->openPreferredPlayer(preferred)).setNegativeButton("Cancel",null).show();return;
+        }
+        if(offline){
+            // A vendor player may expose neither public interface. Keep its working shortcut.
+            if(action.equals("toggle")){
+                toast("Opening local player · dashboard controls not available");
+                openPreferredPlayer(preferred);
+            }else feedback("Use the local music player");
+            return;
+        }
+        if(!action.equals("toggle")){toast("Press Play to start the music player");return;}
+        // Preserve the working online cold-resume path.
         if(openForResume(preferred))return;
-        if(offlineSelected()){chooseOfflinePlayer(true,false);return;}
         startResume(preferred,null);
     }
     private boolean openForResume(String pkg){

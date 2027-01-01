@@ -36,8 +36,8 @@ filters=[{c.attrib[ns+"name"] for c in f.findall("category")} for f in a.findall
 assert any("android.intent.category.HOME" in cats and "android.intent.category.DEFAULT" in cats for cats in filters)
 assert any("android.intent.category.LAUNCHER" in cats for cats in filters)
 assert "minSdk 21" in Path("app/build.gradle").read_text()
-assert "versionName '0.6'" in Path("app/build.gradle").read_text()
-assert "versionCode 7" in Path("app/build.gradle").read_text()
+assert "versionName '0.6.1'" in Path("app/build.gradle").read_text()
+assert "versionCode 8" in Path("app/build.gradle").read_text()
 main=Path("app/src/main/java/com/drivelite/launcher/MainActivity.java").read_text()
 assert "showPanel(" not in main and "refreshNotifications(" not in main
 assert "SYSTEM_UI_FLAG_IMMERSIVE_STICKY" in main and "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in main
@@ -67,6 +67,19 @@ assert settings.count('"Screensaver"')==1 and settings.count('"Brightness"')==1
 assert "Settings.ACTION_DISPLAY_SETTINGS" in settings and "Launcher brightness" not in settings
 assert "App shortcuts" not in settings and "RAM diagnostics" not in settings
 assert "chooseMusicPlayer(true)" in main and "chooseOfflinePlayer" in main and "offlineSelected" in main
+access=Path("app/src/main/java/com/drivelite/launcher/MediaAccess.java").read_text()
+buttons=Path("app/src/main/java/com/drivelite/launcher/MediaButtons.java").read_text()
+transport=main[main.index("private void transport("):main.index("private boolean openForResume(")]
+assert "isNotificationListenerAccessGranted" in access and '"enabled_notification_listeners"' in access
+assert "requestRebind" in access and "30000L" in access and "Build.VERSION.SDK_INT<24" in access
+assert 'if(MediaAccess.instance==null)' not in transport and 'if(needsMusicPermission())' in transport
+assert transport.index("MediaButtons.send")<transport.index("if(needsMusicPermission())")
+assert "MediaButtons.session(controller,preferred,action)" in transport
+assert "setPackage(pkg)" in buttons and "setComponent(target)" in buttons and "KEYCODE_MEDIA_PLAY_PAUSE" in buttons
+assert "info.exported&&info.enabled" in buttons and "pkg.equals(info.packageName)" in buttons
+assert "dispatchMediaKeyEvent" not in buttons and "ACTION_DOWN" in buttons and "ACTION_UP" in buttons
+assert "getActiveSessions(access)" in monitor and "isSubscribed()" in monitor
+assert "MediaAccess.instance==null" not in main[main.index("private void ensureMediaListening()"):main.index("private void stopMediaListening()")]
 assert "showSaverSettings()" in main and "saverPreview" in main and '.remove("brightness")' in main
 client=Path("app/src/main/java/com/drivelite/launcher/UpdateClient.java").read_text()
 assert 'optBoolean("prerelease",false)' in client and "UpdatePolicy.assetName(tag)" in client
